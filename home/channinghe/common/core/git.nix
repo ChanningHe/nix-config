@@ -27,8 +27,9 @@
       # direnv
       ".direnv"
       ".cursor/"
-      ".claude/"
+      ".claude"
       ".opencode/"
+      ".shoal-dev/"
       ".DS_Store"
     ];
   };

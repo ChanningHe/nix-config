@@ -699,11 +699,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1795239790,
-        "narHash": "sha256-ruUwDssRKJFafRDtopJF/vH+KY/YPlsU3Aw9Bo3viWc=",
+        "lastModified": 1795335580,
+        "narHash": "sha256-riaD+AbU/qsnDOX+NeVqKxx+1P/ZE4JCAH7F8BjMrqo=",
         "owner": "ChanningHe",
         "repo": "shunt",
-        "rev": "74e496817567fa608dba6219e5e781610530db5a",
+        "rev": "8fb2d067537d691a64f996a9ff42b59af41b023d",
         "type": "github"
       },
       "original": {
