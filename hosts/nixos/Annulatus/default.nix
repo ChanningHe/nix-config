@@ -1,4 +1,5 @@
 {
+  inputs,
   lib,
   config,
   ...
@@ -19,9 +20,12 @@ in
     #inputs.hardware.nixosModules.common-pc-ssd
 
     #
-    # ========== Disk Layout ==========
+    # ========== Disk Layout & Bootloader ==========
     #
-    #inputs.disko.nixosModules.disko
+    (lib.custom.bootDiskLayout inputs {
+      layout = "zfs";
+      disk = "/dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_drive-scsi1";
+    })
 
     #
     # ========== Misc Inputs ==========
@@ -41,13 +45,11 @@ in
       #
       # ========== Optional Configs ==========
       #
-      "hosts/common/optional/system/systemd-boot.nix"
       "hosts/common/optional/system/no-firewall.nix"
       "hosts/common/optional/system/ip-forward.nix"
       "hosts/common/optional/system/qemu-guest.nix"
       "hosts/common/optional/services/attic.nix"
       "hosts/common/optional/network-storage.nix"
-      "hosts/common/optional/nvmeof-client.nix"
       # rdma config
       "hosts/common/optional/system/rdma/nfs-client.nix"
       "hosts/common/optional/system/rdma/vf-promisc.nix"
@@ -101,8 +103,38 @@ in
     };
   };
 
-  boot.supportedFilesystems = [ "zfs" ];
-  boot.zfs.forceImportRoot = false;
+  #
+  # ========== Filesystem ==========
+  #
+  disko.devices = {
+    # sda (old root) already carries the default disk-main-EFI partlabel
+    disk.main.content.partitions.ESP.label = "rpool-EFI";
+    zpool.rpool = {
+      rootFsOptions.compression = "lz4";
+      # Native mountpoint: child datasets inherit /mnt/rpool/configData/<name>
+      datasets.configData = {
+        type = "zfs_fs";
+        mountpoint = "/mnt/rpool/configData";
+        options.mountpoint = "/mnt/rpool/configData";
+      };
+    };
+  };
+
+  # PVE NVRAM entries are not reliable; boot via the removable fallback path
+  boot.loader.grub.efiInstallAsRemovable = lib.mkForce true;
+  boot.loader.efi.canTouchEfiVariables = lib.mkForce false;
+
+  # The PVE host ARC already caches data (primarycache=metadata in the layout)
+  boot.kernelParams = [ "zfs.zfs_arc_max=2147483648" ];
+
+  # zfs-mount.service failing does not fail local-fs.target; keep docker off
+  # empty child-dataset mountpoints
+  systemd.services.docker = {
+    after = [ "zfs-mount.service" ];
+    requires = [ "zfs-mount.service" ];
+  };
+  # Requires= propagates restarts: a zfs upgrade must not bounce every container
+  systemd.services.zfs-mount.restartIfChanged = false;
 
   # https://wiki.nixos.org/wiki/FAQ/When_do_I_update_stateVersion
   system.stateVersion = "25.05";

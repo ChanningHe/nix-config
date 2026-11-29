@@ -424,10 +424,10 @@
         ]
       },
       "locked": {
-        "lastModified": 1795236238,
-        "narHash": "sha256-6pMRsu7VJuDxpI3d7gkbNNgEyfb76cXNMwIcPV/NpE4=",
+        "lastModified": 1795924259,
+        "narHash": "sha256-AU2oVsrl4NDtnAeqC0zJ/7uyuPPlPrMXiv3lCrYkg8I=",
         "ref": "master",
-        "rev": "854a909cbcdf911ce334a152b8749a3f8e767c70",
+        "rev": "1c2822094b80b4a57113b506580506e6b734f16f",
         "shallow": true,
         "type": "git",
         "url": "ssh://git@github.com/ChanningHe/nix-secrets.git"

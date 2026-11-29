@@ -26,7 +26,7 @@
   ];
 
   home.sessionVariables = {
-    DOCKER_DATA = "/mnt/Kiwi/VM/Annulatus/DockerConfig/DOCKER_DATA";
+    DOCKER_DATA = "/mnt/rpool/configData/DockerConfig/DOCKER_DATA";
   };
 
   # SSH Clients Configuration
