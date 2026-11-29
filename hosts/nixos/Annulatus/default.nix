@@ -60,6 +60,8 @@ in
       # container services
       "hosts/common/optional/services/komodo-periphery.nix"
       "hosts/common/optional/services/docker.nix"
+      # zfs snapshots
+      "hosts/common/optional/services/znapzend.nix"
     ])
   ];
 
