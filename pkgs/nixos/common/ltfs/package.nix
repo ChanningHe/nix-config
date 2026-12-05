@@ -9,7 +9,7 @@
   fetchFromGitHub,
   autoreconfHook,
   pkg-config,
-  fuse, # libfuse 2.x — configure wants `fuse >= 2.6.0` (fuse.pc), NOT fuse3
+  fuse2, # libfuse 2.x (local package) — configure wants `fuse >= 2.6.0` (fuse.pc), NOT fuse3
   icu, # genrb/pkgdata/icu-config at build time + libicu at link time
   libxml2, # LTFS index (XML) parser
   libuuid, # volume UUID generation (uuid.pc, from util-linux)
@@ -57,7 +57,7 @@ stdenv.mkDerivation (finalAttrs: {
   ];
 
   buildInputs = [
-    fuse
+    fuse2
     icu
     libxml2
     libuuid
