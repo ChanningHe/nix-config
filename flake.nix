@@ -267,6 +267,12 @@
       inputs.nixpkgs.follows = "nixpkgs-unstable";
     };
 
+    # Rex terminal multiplexer: prebuilt binary + NixOS server module
+    rex = {
+      url = "https://pkgs.superlogical.com/rex/nix/stable.tar.gz";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     #
     # ========= Personal Repositories =========
     #
