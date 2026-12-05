@@ -42,7 +42,7 @@
   programs.git.package = pkgs.gitFull;
 
   # For Zed Remote Server
-  home.file.".zed_server" = lib.mkIf pkgs.stdenv.isLinux {
+  home.file.".zed_server" = lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
     source = "${pkgs.zed-editor.remote_server}/bin";
     # keeps the folder writable, but symlinks the binaries into it
     recursive = true;

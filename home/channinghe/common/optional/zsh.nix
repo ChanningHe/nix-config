@@ -150,7 +150,7 @@
             claude -p "$prompt" --max-turns 3
           }
         ''
-        + lib.optionalString pkgs.stdenv.isDarwin ''
+        + lib.optionalString pkgs.stdenv.hostPlatform.isDarwin ''
           # Source Nix daemon if available (macOS only)
           [[ ! $(command -v nix) && -e '/nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh' ]] && \
             source '/nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh'

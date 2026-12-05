@@ -23,9 +23,6 @@
   };
   services.resolved.enable = false;
 
-  # systemd stage 1 (already the 26.05 default; pinned so it can't silently flip)
-  boot.initrd.systemd.enable = lib.mkDefault true;
-
   # Database for aiding terminal-based programs
   environment.enableAllTerminfo = true;
   # Redistributable firmware (~850MB closure). Also the default for

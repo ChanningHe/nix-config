@@ -21,14 +21,10 @@ let
   # to pull that package from the unstable channel on Linux.
   linuxModifications =
     final: prev:
-    prev.lib.optionalAttrs prev.stdenv.isLinux {
+    prev.lib.optionalAttrs prev.stdenv.hostPlatform.isLinux {
       # neovim = final.unstable.neovim;
       # neovide = final.unstable.neovide;
       # vimPlugins = final.unstable.vimPlugins;
-
-      # 26.05 ships qq 3.2.29, whose upstream tarball is 404 (Tencent prunes old
-      # release paths). Track unstable until nixos-26.05 catches up.
-      qq = final.unstable.qq;
 
       # pam_rssh accepts FIDO signatures without the user-presence flag, so a
       # tampered sk key handle could sudo without a touch.

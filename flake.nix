@@ -155,7 +155,7 @@
     #
     # ========= Official NixOS, Nix-Darwin, and HM Package Sources =========
     #
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
 
     nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
 
@@ -166,14 +166,14 @@
     };
 
     home-manager = {
-      url = "github:nix-community/home-manager/release-26.05";
+      url = "github:nix-community/home-manager/release-26.11";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    nixpkgs-darwin.url = "github:nixos/nixpkgs/nixpkgs-26.05-darwin";
+    nixpkgs-darwin.url = "github:NixOS/nixpkgs/nixpkgs-26.11";
 
     nix-darwin = {
-      url = "github:nix-darwin/nix-darwin/nix-darwin-26.05";
+      url = "github:nix-darwin/nix-darwin/nix-darwin-26.11";
       #url = "github:nix-darwin/nix-darwin/master";
       inputs.nixpkgs.follows = "nixpkgs-darwin";
     };
@@ -252,12 +252,6 @@
       # the rev upstream locks (patchelf 0.19.2); switch back to
       # `inputs.nixpkgs.follows = "nixpkgs-unstable"` once upstream gates it.
       inputs.nixpkgs.url = "github:NixOS/nixpkgs/02c087f3fe673c9e317f206a627cb6b910336dbe";
-    };
-
-    bootvine = {
-      url = "git+https://codeberg.org/wvhulle/bootvine";
-      # Its closure lands in the initrd; build against the host's glibc/systemd
-      inputs.nixpkgs.follows = "nixpkgs";
     };
 
     # S3-backed binary cache: CLI + post-build-hook auto-upload modules
