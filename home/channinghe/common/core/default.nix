@@ -36,7 +36,7 @@ in
       "$HOME/.local/bin"
     ];
     sessionVariables = {
-      SHELL = "bash";
+      SHELL = "${pkgs.bashInteractive}/bin/bash";
       # nvim comes from optional/dev.nix; nano is always on the system
       SOPS_EDITOR = lib.mkDefault "nano";
       EDITOR = lib.mkDefault "nano";
