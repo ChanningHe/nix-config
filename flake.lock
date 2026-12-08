@@ -409,11 +409,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1781149329,
-        "narHash": "sha256-Jc/leF5Azm12MdZptYLzTH6NYCW8VBkAg8WOvMsjgzw=",
+        "lastModified": 1796479635,
+        "narHash": "sha256-pK4RvD+JJV+/gc21IB2uKYBwiYqRO5cvUuEvgccB/iQ=",
         "owner": "ChanningHe",
         "repo": "nix-vz-builder",
-        "rev": "827adaeddb71dbb533db77e2765c7076b506b1c1",
+        "rev": "48e86fe80fa0b31584905bc8763a61c7f773b565",
         "type": "github"
       },
       "original": {
