@@ -1,47 +1,30 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2086
 #
-# This script is used to rebuild the system configuration for the current host.
+# Rebuild the current host with nh.
 #
-# SC2086 is ignored because we purposefully pass some values as a set of arguments, so we want the splitting to happen
+# Usage: rebuild.sh [ACTION] [NH_ARGS...]
+#   ACTION defaults to `switch`; everything after it is passed to nh,
+#   e.g. `rebuild.sh switch --ask`, `rebuild.sh build -H OtherHost`.
 set -euo pipefail
 
 function red() {
-	echo -e "\x1B[31m[!] $1 \x1B[0m"
-	if [ -n "${2-}" ]; then
-		echo -e "\x1B[31m[!] $($2) \x1B[0m"
-	fi
+	echo -e "\x1B[31m[!] $1 \x1B[0m" >&2
 }
 function green() {
 	echo -e "\x1B[32m[+] $1 \x1B[0m"
-	if [ -n "${2-}" ]; then
-		echo -e "\x1B[32m[+] $($2) \x1B[0m"
-	fi
 }
 
-function yellow() {
-	echo -e "\x1B[33m[*] $1 \x1B[0m"
-	if [ -n "${2-}" ]; then
-		echo -e "\x1B[33m[*] $($2) \x1B[0m"
-	fi
-}
+ACTION=${1:-switch}
+[[ $# -gt 0 ]] && shift
 
-HOST=$(hostname)
-ACTION="switch"
-# Only pin nh to a host when one is given; otherwise nh picks the local one.
-nh_host_args=()
-
-if [[ ${1-} == "build" ]]; then
-	ACTION="build"
-elif [[ -n ${1-} ]]; then
-	HOST=$1
-	nh_host_args=(-H "$HOST")
+if ! command -v nh &>/dev/null; then
+	red "nh not found. Run from inside 'nix develop'."
+	exit 1
 fi
-switch_args="--show-trace --flake .#$HOST $ACTION"
 
-os=$(uname -s)
-if [ "$os" == "Darwin" ]; then
-	# FIXME: This might not have to be darwin specific
+nh_platform="os"
+if [ "$(uname -s)" == "Darwin" ]; then
+	nh_platform="darwin"
 
 	# FIXME: This will break if HM tries to create the file. We should use environment variables instead
 	mkdir -p ~/.config/nix || true
@@ -69,33 +52,8 @@ if [ "$os" == "Darwin" ]; then
 		export NONINTERACTIVE=1
 		/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/master/install.sh)"
 	fi
-
-	green "====== ${ACTION^^} ======"
-	if command -v nh &>/dev/null; then
-		nh darwin $ACTION . "${nh_host_args[@]}" -- --show-trace
-	else
-		# Fallback: bootstrap or use darwin-rebuild directly
-		if ! which darwin-rebuild &>/dev/null; then
-			nix build --show-trace .#darwinConfigurations."$HOST".system
-			sudo ./result/sw/bin/darwin-rebuild $switch_args
-		else
-			sudo darwin-rebuild $switch_args
-		fi
-	fi
-else
-	green "====== ${ACTION^^} ======"
-	if command -v nh &>/dev/null; then
-		nh os $ACTION . "${nh_host_args[@]}" -- --show-trace
-	else
-		sudo nixos-rebuild $ACTION --show-trace --flake .#"$HOST"
-	fi
 fi
 
-# set -e: reaching this point means the rebuild above succeeded.
-if [ "$ACTION" == "build" ]; then
-	green "====== BUILD COMPLETE ======"
-	green "Build successful (not switched)"
-else
-	green "====== POST-REBUILD ======"
-	green "Rebuilt successfully"
-fi
+green "====== ${ACTION^^} ======"
+nh "$nh_platform" "$ACTION" . --show-trace "$@"
+green "====== ${ACTION^^} COMPLETE ======"

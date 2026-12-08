@@ -20,19 +20,21 @@ rebuild-post: check-sops
 check ARGS="":
     nix flake check --keep-going --show-trace {{ ARGS }}
 
-# Build and activate the current host (nixos-rebuild / darwin-rebuild switch)
-switch: rebuild-pre && rebuild-post
-    # NOTE: Add --option eval-cache false if you end up caching a failure you can't get around
-    scripts/rebuild.sh
+# Build and activate the current host; ARGS go to nh (--ask, --diff full, -H host, --option eval-cache false)
+switch *ARGS: rebuild-pre && rebuild-post
+    scripts/rebuild.sh switch {{ ARGS }}
 
-# Build only without switching (dry run)
-build: rebuild-pre
-    scripts/rebuild.sh build
+# Build the current host without activating it; ARGS go to nh
+build *ARGS: rebuild-pre
+    scripts/rebuild.sh build {{ ARGS }}
+
+# Build and preview what activation would change, without applying it
+[linux]
+dry *ARGS: rebuild-pre
+    scripts/rebuild.sh dry-activate {{ ARGS }}
 
 # Switch and then run a flake check
-switch-full: rebuild-pre && rebuild-post
-    scripts/rebuild.sh
-    just check
+switch-full: switch check
 
 # Activate the generic standalone home-manager profile (any Linux host with nix)
 home:
@@ -104,7 +106,7 @@ deploy-others *ARGS:
 # Update nix-secrets flake
 update-nix-secrets:
     @[ -d ../nix-secrets ] && (cd ../nix-secrets && git fetch && (git rebase > /dev/null 2>&1 || true)) || true
-    nix flake update nix-secrets --timeout 5
+    nix flake update nix-secrets
 
 # Build an amd64 iso image for installing new systems and create a symlink for qemu usage
 iso:
@@ -126,9 +128,9 @@ iso-install DRIVE: iso
 sync USER HOST PATH:
     rsync -av --filter=':- .gitignore' -e "ssh -l {{ USER }} -oport=22" . {{ USER }}@{{ HOST }}:{{ PATH }}/nix-config
 
-# Run nixos-rebuild on the remote host
-build-host HOST:
-    NIX_SSHOPTS="-p22" nixos-rebuild --target-host {{ HOST }} --use-remote-sudo --show-trace --flake .#"{{ HOST }}" switch
+# Build on and switch a remote NixOS host with nh (no auto-rollback; see deploy)
+build-host HOST *ARGS:
+    nh os switch . -H {{ HOST }} --target-host {{ HOST }} --build-host {{ HOST }} --show-trace {{ ARGS }}
 
 # Called by the rekey recipe
 sops-rekey:
