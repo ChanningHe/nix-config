@@ -43,5 +43,11 @@
   };
 
   # carapace completions register into bash-completion
-  programs.carapace.enableBashIntegration = true;
+  programs.carapace = {
+    enableBashIntegration = true;
+    # carapace's ssh_config parser drops every host once the config contains
+    # a Match block (rex ssh guard); bash-completion handles these natively.
+    # nc panics in carapace 1.8.2.
+    environment.CARAPACE_EXCLUDES = "ssh,scp,sftp,rsync,ssh-copy-id,nc";
+  };
 }
