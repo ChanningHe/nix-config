@@ -23,6 +23,7 @@
 
     # uncommit to auto add ssh-private-key && age user key
     # common/optional/sops.nix
+    common/optional/rex.nix
   ];
 
   home.sessionVariables = {

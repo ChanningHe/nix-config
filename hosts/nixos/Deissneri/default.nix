@@ -54,6 +54,7 @@ in
       "hosts/common/optional/services/incus.nix"
       "hosts/common/optional/services/podman.nix"
       "hosts/common/optional/services/komodo-periphery.nix"
+      "hosts/common/optional/services/rex-server.nix"
     ])
   ];
 

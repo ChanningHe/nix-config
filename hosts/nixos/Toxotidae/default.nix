@@ -50,6 +50,7 @@ in
       "hosts/common/optional/services/docker.nix"
       "hosts/common/optional/tape.nix"
       "hosts/common/optional/services/hermes-agent.nix"
+      "hosts/common/optional/services/rex-server.nix"
     ])
   ];
 

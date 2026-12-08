@@ -28,6 +28,7 @@
     # uncommit to auto add ssh-private-key && age user key
     # common/optional/sops.nix
     common/optional/llm-agents.nix
+    common/optional/rex.nix
   ];
 
   # ==== bash config for specific host ==== #
