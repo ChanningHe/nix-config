@@ -32,6 +32,9 @@ in
       name: iface:
       lib.nameValuePair "wg-quick-${name}" {
         unitConfig.RequiresMountsFor = [ (configFileOf name iface) ];
+        # tmpfiles ages the unit's /tmp copy out after 10 days; without it
+        # `wg-quick down` fails and leaves the interface behind.
+        preStop = lib.mkBefore "cp ${configFileOf name iface} /tmp/${name}.conf";
       }
     ) wgInterfaces;
 
