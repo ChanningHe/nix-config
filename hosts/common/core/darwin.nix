@@ -18,10 +18,11 @@
   #
   # ========== Nix Helper ==========
   #
-  # NOTE: Darwin doesn't have programs.nh module, so we set the environment variable directly
-  # environment.variables = {
-  #   NH_FLAKE = "${config.hostSpec.home}/nix-src/nix-config";
-  # };
+  programs.nh = {
+    enable = true;
+    clean.enable = true;
+    clean.extraArgs = "--keep-since 20d --keep 20";
+  };
 
   #
   # ========== Darwin settings ==========

@@ -1,6 +1,5 @@
 # Core functionality for every nixos host
 {
-  config,
   lib,
   pkgs,
   ...
@@ -62,7 +61,6 @@
     enable = true;
     clean.enable = true;
     clean.extraArgs = "--keep-since 20d --keep 20";
-    flake = "${config.hostSpec.home}/nix-config";
   };
 
   # Registry/NIX_PATH: nixpkgs.flake.setFlakeRegistry/setNixPath (default on with

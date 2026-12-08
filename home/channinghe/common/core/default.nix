@@ -40,7 +40,7 @@ in
       # nvim comes from optional/dev.nix; nano is always on the system
       SOPS_EDITOR = lib.mkDefault "nano";
       EDITOR = lib.mkDefault "nano";
-      NH_FLAKE = "$HOME/nix-src/nix-config";
+      NH_FLAKE = lib.mkDefault "$HOME/nix-src/nix-config";
       # Allow ad-hoc `nix shell/build/run` to build unfree packages (needs --impure)
       NIXPKGS_ALLOW_UNFREE = 1;
       # Locale settings

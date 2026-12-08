@@ -32,6 +32,8 @@
     "$HOME/.bun/bin"
   ];
 
+  home.sessionVariables.NH_FLAKE = "/Volumes/Code/nix-src/nix-config";
+
   nix = {
     # # ===== Darwin Local Nix Linux Builder Configuration ===== #
     # linux-builder = {
