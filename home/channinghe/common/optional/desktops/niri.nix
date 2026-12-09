@@ -1,7 +1,12 @@
 # User-level niri compositor settings: keybinds, layout, window rules, startup programs.
 # NOTE: programs.niri.settings is available here because nixosModules.niri
 # auto-imports homeModules.config for all home-manager users.
-{ lib, ... }:
+{
+  inputs,
+  lib,
+  options,
+  ...
+}:
 let
   noctalia =
     cmd:
@@ -23,9 +28,7 @@ in
       focus-follows-mouse.enable = true;
     };
 
-    # ── Hotkey Overlay ─────────────────────────────────────
-    # Show available keybinds on first launch (dismiss with Escape)
-    hotkey-overlay.skip-at-startup = false;
+    hotkey-overlay.skip-at-startup = true;
 
     # ── Layout ─────────────────────────────────────────────
     layout = {
@@ -44,8 +47,6 @@ in
       focus-ring = {
         enable = true;
         width = 2;
-        active.color = "#7aa2f7";
-        inactive.color = "#414868";
       };
       border.enable = false;
       shadow.enable = true;
@@ -183,4 +184,14 @@ in
       "Mod+Shift+E".action.quit = [ ];
     };
   };
+
+  # Noctalia's niri template writes theme colors to ~/.config/niri/noctalia.kdl and would append
+  # the include itself, which fails on the read-only config. `optional` keeps the config valid
+  # before the first theme render and inside the validation sandbox.
+  programs.niri.config = options.programs.niri.config.default ++ [
+    (inputs.niri.lib.kdl.leaf "include" [
+      { optional = true; }
+      "noctalia.kdl"
+    ])
+  ];
 }
