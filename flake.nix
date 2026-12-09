@@ -81,6 +81,12 @@
       };
 
       #
+      # ========= CI jobs =========
+      #
+      # Built by nixbot (see nixbot.toml): the closure `just deploy <host>` activates.
+      hydraJobs = lib.mapAttrs (_: node: node.profiles.system.path) self.deploy.nodes;
+
+      #
       # ========= Packages =========
       #
       # Expose custom packages
@@ -259,6 +265,12 @@
       url = "github:Mic92/niks3";
       # Tracks a recent Go toolchain
       inputs.nixpkgs.follows = "nixpkgs-unstable";
+    };
+
+    # Nix CI service: evaluates and builds hydraJobs on every push
+    nixbot = {
+      url = "github:Mic92/nixbot";
+      inputs.nixpkgs.follows = "nixpkgs";
     };
 
     # Rex terminal multiplexer: prebuilt binary + NixOS server module

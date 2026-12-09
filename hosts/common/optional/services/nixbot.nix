@@ -1,0 +1,42 @@
+{
+  config,
+  inputs,
+  pkgs,
+  ...
+}:
+let
+  hostName = config.hostSpec.hostName;
+  deployKey = "nixbot/secrets-deploy-key";
+
+  # nixbot runs ssh in BatchMode with a throwaway HOME, so the host key must be pinned
+  githubKnownHosts = pkgs.writeText "github-known-hosts" ''
+    github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
+  '';
+in
+{
+  imports = [ inputs.nixbot.nixosModules.nixbot ];
+
+  # Read-only deploy key of nix-secrets; root-owned, handed over via LoadCredential
+  sops.secrets.${deployKey}.sopsFile = "${config.hostSpec.sopsDir}/${hostName}.yaml";
+
+  # nixbot is tested against the nixpkgs default; an old stateVersion would pick 16
+  services.postgresql.package = pkgs.postgresql_18;
+
+  services.nixbot = {
+    enable = true;
+    domain = config.hostSpec.networkInfo.hosts.${hostName}.ip4;
+    nginx.enable = false;
+    # Pull mode has no forge login, so nobody could restart or cancel a build otherwise
+    allowUnauthenticatedControl = true;
+    evalWorkerCount = 2;
+    evalMaxMemorySize = 4096;
+
+    pullBased.repositories.nix-config = {
+      url = "https://github.com/ChanningHe/nix-config.git";
+      defaultBranch = "master";
+      # Also authenticates the git+ssh nix-secrets input during flake prefetch
+      sshPrivateKeyFile = config.sops.secrets.${deployKey}.path;
+      sshKnownHostsFile = "${githubKnownHosts}";
+    };
+  };
+}
