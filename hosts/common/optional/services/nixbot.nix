@@ -28,8 +28,10 @@ in
     nginx.enable = false;
     # Pull mode has no forge login, so nobody could restart or cancel a build otherwise
     allowUnauthenticatedControl = true;
-    evalWorkerCount = 2;
-    evalMaxMemorySize = 4096;
+    # Unset: nixbot sizes eval workers from free memory and cores on each run
+    # evalWorkerCount = 2;
+    # Per-worker ceiling in MiB
+    evalMaxMemorySize = 8192;
 
     pullBased.repositories.nix-config = {
       url = "https://github.com/ChanningHe/nix-config.git";
