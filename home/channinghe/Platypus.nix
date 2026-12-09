@@ -25,17 +25,17 @@
     # common/optional/sops.nix
   ];
 
-  # ── Platypus Display Output ──────────────────────────
-  # `niri msg outputs` lists connector names and modes.
-  programs.niri.settings.outputs."HDMI-A-3" = {
-    mode = {
-      width = 3840;
-      height = 2160;
-      refresh = 144.0;
+  # Matched by make/model/serial (see `niri msg outputs`) so it survives a port change.
+  # VRR is unavailable over HDMI on this NVIDIA card; it needs DisplayPort.
+  programs.niri.settings.outputs."Beihai Century Joint Innovation Technology Co.,Ltd P275MV PLUS 0000000000000" =
+    {
+      mode = {
+        width = 3840;
+        height = 2160;
+        refresh = 160.0;
+      };
+      scale = 1.5;
     };
-    scale = 1.5;
-    variable-refresh-rate = "on-demand";
-  };
 
   sshClients.enableAll = true;
 }
