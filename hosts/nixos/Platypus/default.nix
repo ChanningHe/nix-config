@@ -139,6 +139,10 @@ in
       ];
     };
 
+  # DDC/CI brightness for the external monitor (noctalia drives ddcutil)
+  hardware.i2c.enable = true;
+  environment.systemPackages = [ pkgs.ddcutil ];
+
   # Windows keeps the RTC in local time
   time.hardwareClockInLocalTime = true;
 

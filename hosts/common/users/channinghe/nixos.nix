@@ -31,6 +31,7 @@ in
         # "video"
         "docker"
         "git"
+        "i2c" # DDC/CI monitor control
         "networkmanager"
         "scanner" # for print/scan"
         "lp" # for print/scan"
