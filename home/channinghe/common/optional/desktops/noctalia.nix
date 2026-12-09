@@ -1,6 +1,6 @@
-# Noctalia Shell: desktop shell providing bar, launcher, notifications, lock screen, wallpaper.
-# Uses Noctalia's home-manager module for declarative configuration and systemd auto-start.
-{ inputs, ... }:
+# Noctalia: desktop shell providing bar, launcher, notifications, lock screen, wallpaper, idle.
+# Only values that differ from the v5 defaults are set; the rest stays editable in its settings UI.
+{ inputs, lib, ... }:
 {
   imports = [
     inputs.noctalia.homeModules.default
@@ -11,68 +11,52 @@
     systemd.enable = true;
 
     settings = {
-      bar = {
+      bar.main = {
         position = "top";
-        density = "default";
-        backgroundOpacity = 0.9;
-        floating = false;
-        widgets = {
-          left = [
-            { id = "Launcher"; }
-            { id = "Clock"; }
-            { id = "ActiveWindow"; }
-            { id = "MediaMini"; }
-          ];
-          center = [
-            {
-              id = "Workspace";
-              hideUnoccupied = false;
-              labelMode = "none";
-            }
-          ];
-          right = [
-            { id = "Tray"; }
-            { id = "NotificationHistory"; }
-            { id = "Volume"; }
-            { id = "Brightness"; }
-            { id = "ControlCenter"; }
-          ];
+        background_opacity = 0.9;
+        start = [
+          "launcher"
+          "clock"
+          "active_window"
+          "media"
+        ];
+        center = [ "workspaces" ];
+        end = [
+          "tray"
+          "notifications"
+          "clipboard"
+          "volume"
+          "control-center"
+          "session"
+        ];
+      };
+
+      backdrop = {
+        enabled = true;
+        blur_intensity = 0.4;
+        tint_intensity = 0.6;
+      };
+
+      # Lock and blank only: this machine has to stay reachable, so no idle suspend.
+      idle.behavior = {
+        lock = {
+          action = "lock";
+          timeout = 600;
+          enabled = true;
+        };
+        screen-off = {
+          action = "screen_off";
+          timeout = 660;
+          enabled = true;
         };
       };
-
-      general = {
-        radiusRatio = 0.8;
-        animationSpeed = 1;
-        lockOnSuspend = true;
-        showChangelogOnStartup = false;
-        telemetryEnabled = false;
-      };
-
-      wallpaper = {
-        enabled = true;
-        overviewEnabled = true;
-        fillMode = "crop";
-        overviewBlur = 0.4;
-        overviewTint = 0.6;
-      };
-
-      colorSchemes = {
-        predefinedScheme = "Noctalia (default)";
-        darkMode = true;
-      };
-
-      notifications = {
-        enabled = true;
-        location = "top_right";
-        normalUrgencyDuration = 8;
-        criticalUrgencyDuration = 15;
-      };
-
-      appLauncher = {
-        position = "center";
-        sortByMostUsed = true;
-        terminalCommand = "alacritty -e";
-      };
     };
+  };
+
+  # The module binds the unit to graphical-session.target, which GNOME reaches too.
+  systemd.user.services.noctalia = {
+    Unit.After = lib.mkForce [ "niri.service" ];
+    Unit.PartOf = lib.mkForce [ "niri.service" ];
+    Install.WantedBy = lib.mkForce [ "niri.service" ];
   };
 }

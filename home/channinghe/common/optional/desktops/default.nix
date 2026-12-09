@@ -10,7 +10,6 @@
     ./playerctl.nix
     ./ime.nix
     ./fonts.nix
-    ./kitty.nix
   ];
   home.packages = with pkgs; [
     pavucontrol # GUI audio mixer (pairs with PipeWire)

@@ -26,8 +26,7 @@
   ];
 
   # ── Platypus Display Output ──────────────────────────
-  # Run `niri msg outputs` to find exact connector name and refresh rate.
-  # Replace "DP-1" with actual output (e.g. HDMI-A-1, DP-2, etc).
+  # `niri msg outputs` lists connector names and modes.
   programs.niri.settings.outputs."HDMI-A-3" = {
     mode = {
       width = 3840;

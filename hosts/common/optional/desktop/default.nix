@@ -9,7 +9,11 @@
     ./i18n.nix
   ];
 
+  # GDM lists both sessions; niri is preselected, GNOME stays as the fallback.
+  services.displayManager.defaultSession = "niri";
+
   # ── Shared Security & Credential Services ─────────────
+  # Polkit agents: GNOME has its own, niri gets one from niri-flake.
   security.polkit.enable = true;
   services.gnome.gnome-keyring.enable = true;
   services.gnome.gcr-ssh-agent.enable = false;
@@ -32,27 +36,11 @@
     noto-fonts-cjk-sans
     noto-fonts-cjk-serif
     noto-fonts-color-emoji
+    nerd-fonts.jetbrains-mono
   ];
 
   environment.systemPackages = with pkgs; [
     ghostty
     wl-clipboard
-    polkit_gnome
   ];
-
-  # Polkit agent for standalone compositors (niri, sway, etc.)
-  # GNOME has its own built-in agent, so this only activates for non-GNOME sessions.
-  systemd.user.services.polkit-gnome-agent = {
-    description = "GNOME Polkit Authentication Agent";
-    wantedBy = [ "graphical-session.target" ];
-    wants = [ "graphical-session.target" ];
-    after = [ "graphical-session.target" ];
-    serviceConfig = {
-      Type = "simple";
-      ExecStart = "${pkgs.polkit_gnome}/libexec/polkit-gnome-authentication-agent-1";
-      Restart = "on-failure";
-      RestartSec = 1;
-      TimeoutStopSec = 10;
-    };
-  };
 }

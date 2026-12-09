@@ -106,15 +106,49 @@ in
 
   # ── NVIDIA (desktop discrete GPU, no PRIME/Optimus) ──
   hardware.nvidia = {
-    open = false;
+    open = true;
     prime.offload.enable = false;
     prime.sync.enable = false;
     modesetting.enable = true;
+    powerManagement.enable = true;
   };
+
+  # Without this niri keeps ~1 GiB of VRAM in the driver's free buffer pool.
+  # https://github.com/YaLTeR/niri/wiki/Nvidia
+  environment.etc."nvidia/nvidia-application-profiles-rc.d/50-limit-free-buffer-pool-in-wayland-compositors.json".text =
+    builtins.toJSON {
+      rules = [
+        {
+          pattern = {
+            feature = "procname";
+            matches = "niri";
+          };
+          profile = "Limit Free Buffer Pool On Wayland Compositors";
+        }
+      ];
+      profiles = [
+        {
+          name = "Limit Free Buffer Pool On Wayland Compositors";
+          settings = [
+            {
+              key = "GLVidHeapReuseRatio";
+              value = 0;
+            }
+          ];
+        }
+      ];
+    };
+
+  # Windows keeps the RTC in local time
+  time.hardwareClockInLocalTime = true;
+
+  zramSwap.enable = true;
+  services.zfs.autoScrub.enable = true;
 
   boot.zfs.forceImportRoot = false;
 
   boot.loader = {
+    timeout = 60;
     efi = {
       canTouchEfiVariables = true;
       efiSysMountPoint = "/boot";
@@ -123,7 +157,6 @@ in
       enable = true;
       devices = [ "nodev" ];
       efiSupport = true;
-      useOSProber = true;
 
       # 4K display: large font for readability
       fontSize = 36;
@@ -131,7 +164,7 @@ in
       theme = grubTheme;
 
       extraEntries = ''
-        menuentry "Windows11" {
+        menuentry "Windows11" --class windows --class os {
           insmod part_gpt
           insmod fat
           insmod search_fs_uuid

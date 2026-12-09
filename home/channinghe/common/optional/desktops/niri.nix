@@ -1,25 +1,20 @@
 # User-level niri compositor settings: keybinds, layout, window rules, startup programs.
 # NOTE: programs.niri.settings is available here because nixosModules.niri
 # auto-imports homeModules.config for all home-manager users.
-{
-  pkgs,
-  lib,
-  ...
-}:
+{ lib, ... }:
 let
   noctalia =
     cmd:
     [
-      "noctalia-shell"
-      "ipc"
-      "call"
+      "noctalia"
+      "msg"
     ]
     ++ (lib.splitString " " cmd);
 in
 {
-  programs.alacritty.enable = true;
-
   programs.niri.settings = {
+    prefer-no-csd = true;
+
     # ── Input ──────────────────────────────────────────────
     input = {
       keyboard.repeat-delay = 300;
@@ -56,13 +51,6 @@ in
       shadow.enable = true;
     };
 
-    # ── Spawn at Startup ──────────────────────────────────
-    # Noctalia Shell is started via its own systemd service (noctalia.nix),
-    # so we only need non-shell startup items here.
-    spawn-at-startup = [
-      { command = [ "${pkgs.xwayland-satellite}/bin/xwayland-satellite" ]; }
-    ];
-
     # ── Window Rules ──────────────────────────────────────
     window-rules = [
       # Rounded corners for all windows (matches Noctalia's aesthetic)
@@ -79,6 +67,12 @@ in
           };
         clip-to-geometry = true;
       }
+      {
+        matches = [ { app-id = "dev.noctalia.Noctalia"; } ];
+        open-floating = true;
+        default-column-width.fixed = 1080;
+        default-window-height.fixed = 920;
+      }
     ];
 
     # ── Debug ─────────────────────────────────────────────
@@ -86,11 +80,11 @@ in
     debug.honor-xdg-activation-with-invalid-serial = true;
 
     # ── Layer Rules ───────────────────────────────────────
-    # Noctalia overview wallpaper on the backdrop layer
+    # Noctalia's blurred wallpaper copy behind the overview (needs [backdrop] enabled)
     layer-rules = [
       {
         matches = [
-          { namespace = "^noctalia-overview.*"; }
+          { namespace = "^noctalia-backdrop"; }
         ];
         place-within-backdrop = true;
       }
@@ -154,6 +148,9 @@ in
       # Tabbed columns
       "Mod+W".action.toggle-column-tabbed-display = [ ];
 
+      "Mod+Shift+Space".action.toggle-window-floating = [ ];
+      "Mod+Shift+Slash".action.show-hotkey-overlay = [ ];
+
       # -- Screenshots --
       "Print".action.screenshot = [ ];
       "Mod+Print".action.screenshot-screen = { };
@@ -163,17 +160,24 @@ in
       "Mod+Tab".action.toggle-overview = [ ];
 
       # -- Applications --
-      "Mod+T".action.spawn = [ "alacritty" ];
-      "Mod+Return".action.spawn = [ "alacritty" ];
+      "Mod+T".action.spawn = [ "ghostty" ];
+      "Mod+Return".action.spawn = [ "ghostty" ];
 
       # -- Noctalia Shell Integration --
-      "Mod+Space".action.spawn = noctalia "launcher toggle";
-      "Mod+Escape".action.spawn = noctalia "sessionMenu toggle";
+      "Mod+Space".action.spawn = noctalia "panel-toggle launcher";
+      "Mod+Escape".action.spawn = noctalia "panel-toggle session";
+      "Mod+S".action.spawn = noctalia "panel-toggle control-center";
+      "Mod+V".action.spawn = noctalia "panel-toggle clipboard";
+      "Mod+Alt+L".action.spawn = noctalia "session lock";
 
       # -- Media / Hardware Keys --
-      "XF86AudioRaiseVolume".action.spawn = noctalia "volume increase";
-      "XF86AudioLowerVolume".action.spawn = noctalia "volume decrease";
-      "XF86AudioMute".action.spawn = noctalia "volume muteOutput";
+      "XF86AudioRaiseVolume".action.spawn = noctalia "volume-up";
+      "XF86AudioLowerVolume".action.spawn = noctalia "volume-down";
+      "XF86AudioMute".action.spawn = noctalia "volume-mute";
+      "XF86AudioMicMute".action.spawn = noctalia "mic-mute";
+      "XF86AudioPlay".action.spawn = noctalia "media toggle";
+      "XF86AudioNext".action.spawn = noctalia "media next";
+      "XF86AudioPrev".action.spawn = noctalia "media previous";
 
       # -- Session --
       "Mod+Shift+E".action.quit = [ ];

@@ -18,6 +18,9 @@
     gtk4.theme = config.gtk.theme;
   };
 
+  # libadwaita apps and browsers follow this, not the GTK theme name
+  dconf.settings."org/gnome/desktop/interface".color-scheme = "prefer-dark";
+
   home.pointerCursor = {
     enable = true;
     gtk.enable = true;
