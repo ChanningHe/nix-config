@@ -177,11 +177,11 @@ sops-add-creation-rules USER HOST:
 attic-push:
     #!/usr/bin/env bash
     echo "Pushing all local store paths to homielab cache..."
-    nix path-info --all | grep -v '\.drv$' | xargs attic push homielab
+    nix path-info --all | grep -v '\.drv$' | xargs attic push --ignore-upstream-cache-filter homielab
 
 # Push specific store paths to Attic cache
 attic-push-path PATHS:
-    attic push homielab {{ PATHS }}
+    attic push --ignore-upstream-cache-filter homielab {{ PATHS }}
 
 reset-repo:
     git fetch origin && git reset --hard origin/master

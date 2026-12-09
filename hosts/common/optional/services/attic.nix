@@ -66,7 +66,9 @@ in
       environment.systemPackages = [ pkgs.unstable.attic-client ];
 
       nix.settings = {
-        substituters = lib.mkBefore [ "https://${endpoint}" ];
+        # The cache advertises priority 41, behind cache.nixos.org (40); list
+        # order only breaks ties, so override it to be asked first.
+        substituters = lib.mkBefore [ "https://${endpoint}?priority=30" ];
         # Attic signs with the cache name, not the endpoint host.
         trusted-public-keys = lib.mkBefore [
           "${cacheName}:m9rTuwjBlORefVuHByPil1ymtrcqtJIQPh9AmXv93cU="
@@ -85,8 +87,9 @@ in
       '';
     }
     // lib.optionalAttrs (!isDarwin) {
-      # Auto-push every locally built store path to the cache. Low-memory hosts
-      # build nothing themselves and stay a pull-only client.
+      # Auto-push every new store path to the cache, including ones substituted
+      # from cache.nixos.org (attic skips those by default), so other hosts get
+      # them from the LAN. Low-memory hosts stay a pull-only client.
       systemd.services.attic-watch-store = lib.mkIf (!config.hostSpec.isLowMem) {
         description = "Push new store paths to Attic cache ${cacheName}";
         wantedBy = [ "multi-user.target" ];
@@ -104,7 +107,8 @@ in
               echo "waiting for attic at ${endpoint}"
               sleep 5
             done
-            exec ${pkgs.unstable.attic-client}/bin/attic watch-store ${cacheName}
+            exec ${pkgs.unstable.attic-client}/bin/attic watch-store \
+              --ignore-upstream-cache-filter ${cacheName}
           '';
           User = config.hostSpec.username;
           Restart = "on-failure";
