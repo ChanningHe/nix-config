@@ -7,6 +7,7 @@
     ./niri.nix
     ./gnome.nix
     ./i18n.nix
+    ./keyd.nix
   ];
 
   # GDM lists both sessions; niri is preselected, GNOME stays as the fallback.
