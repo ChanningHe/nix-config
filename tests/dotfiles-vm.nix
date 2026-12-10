@@ -9,6 +9,16 @@ let
     git clone -q --bare work $out
   '';
 
+  # Laid out as in the repo: the bats file finds the scripts relative to itself.
+  batsTree = pkgs.lib.fileset.toSource {
+    root = ../.;
+    fileset = pkgs.lib.fileset.unions [
+      ./dotfiles-sync.bats
+      ../modules/home/dotfiles-sync.sh
+      ../modules/home/dotfiles-notice.sh
+    ];
+  };
+
   hmUser = repoUrl: {
     home.stateVersion = "25.11";
     dotfiles = {
@@ -29,6 +39,11 @@ pkgs.testers.runNixOSTest {
     system.switch.enable = true;
     users.users.alice.isNormalUser = true;
     users.users.bob.isNormalUser = true;
+    users.users.tester.isNormalUser = true;
+    environment.systemPackages = [
+      pkgs.bats
+      pkgs.git
+    ];
 
     home-manager.useGlobalPkgs = true;
     home-manager.users.alice = hmUser "file:///srv/alice.git";
@@ -49,6 +64,10 @@ pkgs.testers.runNixOSTest {
       import datetime as dt
 
       runs = "wc -l </home/alice/getdots.runs"
+
+
+      def as_alice(cmd):
+          return machine.succeed(f"su -l alice -c '{cmd}'").strip()
 
       machine.wait_for_unit("multi-user.target")
 
@@ -76,6 +95,26 @@ pkgs.testers.runNixOSTest {
           machine.succeed("/run/current-system/bin/switch-to-configuration test")
           machine.wait_until_succeeds(f"test $({runs}) -gt {before}", timeout=dt.timedelta(minutes=1))
           machine.fail("systemctl is-failed dotfiles-sync-bob.service")
+
+      with subtest("new upstream commit is fast-forwarded on switch"):
+          machine.wait_until_fails("systemctl is-active dotfiles-sync-alice.service", timeout=dt.timedelta(minutes=1))
+          as_alice("git clone -q /srv/alice.git /tmp/work")
+          as_alice("echo new >/tmp/work/new.conf && git -C /tmp/work add new.conf")
+          as_alice("git -C /tmp/work -c user.name=t -c user.email=t@t commit -qm new")
+          new = as_alice("git -C /tmp/work rev-parse HEAD")
+          as_alice("git -C /tmp/work push -q origin main")
+          assert as_alice("git -C /srv/alice.git rev-parse main") == new
+          machine.succeed("/run/current-system/bin/switch-to-configuration test")
+          machine.wait_until_succeeds(
+              f"test \"$(su -l alice -c 'git -C .config/dotfiles rev-parse HEAD')\" = {new}",
+              timeout=dt.timedelta(minutes=1),
+          )
+          machine.wait_until_fails("systemctl is-active dotfiles-sync-alice.service", timeout=dt.timedelta(minutes=1))
+          machine.fail("test -e /home/alice/.local/state/dotfiles/notice")
+
+      with subtest("bats suite passes on NixOS"):
+          out = machine.succeed("su -l tester -c 'bats --formatter tap ${batsTree}/tests/dotfiles-sync.bats' 2>&1")
+          print(out)
 
       with subtest("home-manager activation does not sync on NixOS"):
           machine.fail("grep -rF '${alice.dotfiles.syncCommand}' ${alice.home.activationPackage}/")
