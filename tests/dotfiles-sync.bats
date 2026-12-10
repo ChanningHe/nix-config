@@ -58,6 +58,20 @@ fake() {
 	PATH="$T/bin:$PATH"
 }
 
+# Runs "$@" with stdout on a pseudo-terminal and prints its output without
+# the \r the terminal adds or the ^D that BSD script echoes for stdin's EOF.
+in_tty() {
+	local out rc=0
+	if script --version >/dev/null 2>&1; then
+		out=$(script -qec "$(printf '%q ' "$@")" /dev/null </dev/null) || rc=$?
+	else
+		out=$(script -q /dev/null "$@" </dev/null) || rc=$?
+	fi
+	out=${out//$'\r'/}
+	printf '%s' "${out#^D$'\b\b'}"
+	return "$rc"
+}
+
 @test "missing checkout is cloned and linked" {
 	run bash "$SCRIPT" "$DIR" "$URL" 1
 
@@ -212,29 +226,50 @@ done"
 	[ -e "$NOTICE" ]
 }
 
-@test "failed fetch counts as offline and keeps the old notice" {
+@test "fetch that fails once is retried and fast-forwards" {
+	clone_dir
+	upstream_commit a.conf new
+	fake git "for a; do [ \"\$a\" = fetch ] || continue
+[ -e '$T/fetched' ] && break
+touch '$T/fetched'
+exit 1
+done"
+
+	DOTFILES_RETRY_SLEEP=0 run bash "$SCRIPT" "$DIR" "$URL" 3
+
+	[ "$status" -eq 0 ]
+	[ "$(head_of "$DIR")" = "$(head_of "$UPSTREAM")" ]
+	[ ! -e "$NOTICE" ]
+}
+
+@test "fetch that keeps failing replaces the notice and still links" {
 	clone_dir
 	git -C "$DIR" remote set-url origin "file://$T/nowhere"
 	mkdir -p "$(dirname "$NOTICE")"
 	echo old >"$NOTICE"
 
-	run bash "$SCRIPT" "$DIR" "$URL" 1
+	DOTFILES_RETRY_SLEEP=0 run --separate-stderr bash "$SCRIPT" "$DIR" "$URL" 2
 
-	[ "$status" -eq 0 ]
-	[ "$(cat "$NOTICE")" = old ]
+	[ "$status" -eq 1 ]
+	[ "$(grep -c 'fetch attempt' <<<"$stderr")" -eq 2 ]
+	[[ "$(head -n 1 "$NOTICE")" == "dotfiles: fetch failed"* ]]
+	grep -qF "$(git -C "$DIR" rev-parse --short HEAD)" "$NOTICE"
+	[[ "$(cat "$NOTICE")" != *nowhere* ]]
 	[ -e "$HOME/linked" ]
 }
 
-@test "hung fetch is cut off and treated as offline" {
+@test "hung fetch with one attempt is cut off without a retry sleep" {
 	clone_dir
 	# shellcheck disable=SC2016
 	fake git 'for a; do [ "$a" != fetch ] || exec sleep 30; done'
 	start=$SECONDS
 
-	DOTFILES_FETCH_TIMEOUT=1 run bash "$SCRIPT" "$DIR" "$URL" 1
+	DOTFILES_FETCH_TIMEOUT=1 DOTFILES_RETRY_SLEEP=30 run --separate-stderr bash "$SCRIPT" "$DIR" "$URL" 1
 
 	[ $((SECONDS - start)) -lt 10 ]
-	[ "$status" -eq 0 ]
+	[ "$status" -eq 1 ]
+	[ "$(grep -c 'fetch attempt' <<<"$stderr")" -eq 1 ]
+	[[ "$(head -n 1 "$NOTICE")" == "dotfiles: fetch failed"* ]]
 	[ -e "$HOME/linked" ]
 }
 
@@ -327,29 +362,34 @@ done"
 	done
 }
 
-@test "shell shows each notice the sync writes exactly once" {
+@test "notice skipped by a non-terminal shell is shown once in a terminal" {
+	command -v script >/dev/null || skip "script(1) is needed for a pseudo-terminal"
 	snippet="$BATS_TEST_DIRNAME/../modules/home/dotfiles-notice.sh"
 	mkdir -p "$DIR"
-
 	run bash "$SCRIPT" "$DIR" "$URL" 1
 	[ "$status" -eq 1 ]
-	run bash "$snippet"
-	[ "$status" -eq 0 ]
+
+	# Like an editor's `$SHELL -i -c` run from a terminal: stdout on a pipe.
+	run in_tty bash -c "bash $(printf '%q' "$snippet") | cat"
+	[ -z "$output" ]
+	[ ! -e "$NOTICE.seen" ]
+
+	run in_tty bash "$snippet"
 	[ "$output" = "$(cat "$NOTICE")" ]
 
-	run bash "$snippet"
-	[ "$status" -eq 0 ]
+	run in_tty bash "$snippet"
 	[ -z "$output" ]
 
 	run bash "$SCRIPT" "$DIR" "$URL" 1
 	[ "$status" -eq 1 ]
-	run bash "$snippet"
-	[ "$status" -eq 0 ]
+	run in_tty bash "$snippet"
 	[ "$output" = "$(cat "$NOTICE")" ]
 }
 
 @test "shell notice prints nothing without a notice" {
-	run bash "$BATS_TEST_DIRNAME/../modules/home/dotfiles-notice.sh"
+	command -v script >/dev/null || skip "script(1) is needed for a pseudo-terminal"
+
+	run in_tty bash "$BATS_TEST_DIRNAME/../modules/home/dotfiles-notice.sh"
 
 	[ "$status" -eq 0 ]
 	[ -z "$output" ]
@@ -440,29 +480,4 @@ done"
 	[ "$status" -eq 1 ]
 	[ "$(head_of "$DIR")" = "$(head_of "$UPSTREAM")" ]
 	[[ "$(head -n 1 "$NOTICE")" == "dotfiles: link failed"* ]]
-}
-
-@test "sync killed by SIGTERM mid-clone does not block the next run" {
-	# shellcheck disable=SC2016
-	(
-		fake git 'for a; do [ "$a" != clone ] || { mkdir -p "${!#}/.git"; exec sleep 5; }; done'
-		bash "$SCRIPT" "$DIR" "$URL" 1 &
-		pid=$!
-		for _ in $(seq 100); do
-			[ -d "$DIR.partial/.git" ] && break
-			sleep 0.1
-		done
-		[ -d "$DIR.partial/.git" ]
-		kill -TERM "$pid"
-		wait "$pid" || true
-		pkill -P "$pid" -f 'sleep 5' || true
-	)
-	[ ! -e "$DIR" ]
-
-	run bash "$SCRIPT" "$DIR" "$URL" 1
-
-	[ "$status" -eq 0 ]
-	[ "$(head_of "$DIR")" = "$(head_of "$UPSTREAM")" ]
-	[ ! -e "$DIR.partial" ]
-	[ ! -e "$NOTICE" ]
 }

@@ -40,21 +40,26 @@ finish() {
 	exit 1
 }
 
-clone() {
-	local i rc
+# The NixOS unit does not wait for network-online.target, so these retries
+# are also what rides out a network that is not up yet at boot.
+retry() {
+	local what=$1 i rc
+	shift
 	for ((i = 1; i <= attempts; i++)); do
-		rm -rf "$partial"
 		rc=0
-		{
-			timeout "$clone_timeout" git clone --quiet -- "$url" "$partial" &&
-				mv -T "$partial" "$dir"
-		} || rc=$?
+		"$@" || rc=$?
 		[ "$rc" -ne 0 ] || return 0
-		echo "dotfiles: clone attempt $i/$attempts failed (exit $rc)" >&2
+		echo "dotfiles: $what attempt $i/$attempts failed (exit $rc)" >&2
 		[ "$i" -eq "$attempts" ] || sleep "$retry_sleep"
 	done
-	rm -rf "$partial"
 	return 1
+}
+
+# shellcheck disable=SC2329 # called through retry
+clone_once() {
+	rm -rf "$partial"
+	timeout "$clone_timeout" git clone --quiet -- "$url" "$partial" &&
+		mv -T "$partial" "$dir"
 }
 
 # Keeps git's reason and the paths it names, drops its advice on what to run.
@@ -70,13 +75,13 @@ blocked_reason() {
 	done <<<"$1"
 }
 
-# Returns 1 only when the fast-forward was refused; offline is not a problem.
 update() {
-	local out rc=0
-	timeout "$fetch_timeout" git -C "$dir" fetch --quiet || rc=$?
-	if [ "$rc" -ne 0 ]; then
-		echo "dotfiles: fetch failed (exit $rc), treating as offline" >&2
-		return 2
+	local out rev
+	if ! retry fetch timeout "$fetch_timeout" git -C "$dir" fetch --quiet; then
+		rev=$(git -C "$dir" rev-parse --short HEAD 2>/dev/null) || rev=unknown
+		# Like the clone notice, never the URL; stderr has git's errors.
+		notice+=("dotfiles: fetch failed" "git fetch failed $attempts times, staying at commit $rev")
+		return 1
 	fi
 	# blocked_reason parses this output, so it must not be translated. Set via
 	# env, not a bash temporary assignment: with no LANG/LC_* in the
@@ -103,7 +108,8 @@ link() {
 
 ok=1
 if [ ! -e "$dir" ] && [ ! -L "$dir" ]; then
-	if ! clone; then
+	if ! retry clone clone_once; then
+		rm -rf "$partial"
 		# The notice outlives the run and may be shown anywhere, so it never
 		# quotes the URL; git's own errors on stderr carry the details.
 		notice+=("dotfiles: not cloned" "git clone failed $attempts times")
