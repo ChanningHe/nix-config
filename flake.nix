@@ -84,7 +84,12 @@
       # ========= CI jobs =========
       #
       # Built by nixbot (see nixbot.toml): the closure `just deploy <host>` activates.
-      hydraJobs = lib.mapAttrs (_: node: node.profiles.system.path) self.deploy.nodes;
+      hydraJobs = lib.mapAttrs (_: node: node.profiles.system.path) self.deploy.nodes // {
+        dotfiles-sync = import ./tests/dotfiles-vm.nix {
+          pkgs = nixpkgs.legacyPackages.x86_64-linux;
+          inherit (inputs) home-manager;
+        };
+      };
 
       #
       # ========= Packages =========

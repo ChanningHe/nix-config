@@ -35,6 +35,8 @@ finish() {
 	mkdir -p "$state"
 	printf '%s\n' "${notice[@]:0:max_notice_lines}" >"$state/notice.tmp"
 	mv -f "$state/notice.tmp" "$state/notice"
+	# After the rename, so a shell in between cannot mark the new notice seen.
+	rm -f "$state/notice.seen"
 	exit 1
 }
 

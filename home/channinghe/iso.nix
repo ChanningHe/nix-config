@@ -13,4 +13,7 @@
     #
     # Keep it minimal for ISO
   ];
+
+  # The ISO has no sync unit and boots without network.
+  dotfiles.enable = false;
 }

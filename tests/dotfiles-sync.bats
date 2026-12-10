@@ -269,6 +269,17 @@ done"
 	[ ! -e "$NOTICE.seen" ]
 }
 
+@test "writing a notice clears its seen marker" {
+	mkdir -p "$DIR" "$(dirname "$NOTICE")"
+	touch "$NOTICE.seen"
+
+	run bash "$SCRIPT" "$DIR" "$URL" 1
+
+	[ "$status" -eq 1 ]
+	[ -e "$NOTICE" ]
+	[ ! -e "$NOTICE.seen" ]
+}
+
 @test "notice stays within six lines when many files and the link fail" {
 	clone_dir
 	for i in $(seq 10); do
@@ -297,4 +308,33 @@ done"
 		[ ! -e "$DIR" ]
 		[ ! -e "$DIR.partial" ]
 	done
+}
+
+@test "shell shows each notice the sync writes exactly once" {
+	snippet="$BATS_TEST_DIRNAME/../modules/home/dotfiles-notice.sh"
+	mkdir -p "$DIR"
+
+	run bash "$SCRIPT" "$DIR" "$URL" 1
+	[ "$status" -eq 1 ]
+	run bash "$snippet"
+	[ "$status" -eq 0 ]
+	[ "$output" = "$(cat "$NOTICE")" ]
+
+	run bash "$snippet"
+	[ "$status" -eq 0 ]
+	[ -z "$output" ]
+
+	run bash "$SCRIPT" "$DIR" "$URL" 1
+	[ "$status" -eq 1 ]
+	run bash "$snippet"
+	[ "$status" -eq 0 ]
+	[ "$output" = "$(cat "$NOTICE")" ]
+}
+
+@test "shell notice prints nothing without a notice" {
+	run bash "$BATS_TEST_DIRNAME/../modules/home/dotfiles-notice.sh"
+
+	[ "$status" -eq 0 ]
+	[ -z "$output" ]
+	[ ! -e "$HOME/.local/state/dotfiles/notice.seen" ]
 }

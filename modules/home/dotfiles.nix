@@ -1,20 +1,16 @@
-# Dotfiles Configuration Module
+# The dotfiles stay a writable git checkout that dotfiles.toml links into
+# $HOME, so they can be edited in place and used on machines without Nix.
+# All sync policy lives in dotfiles-sync.sh: clone when missing, fast-forward
+# only, never touch local edits, and leave a notice when a human must act.
 #
-# The actual dotfile mappings are defined in dotfiles/dotfiles.toml
-# This keeps the Nix module simple and the config in one place (SSoT)
+# Activation runs the sync wherever activation has network and runs on every
+# switch (Darwin, standalone). On NixOS activation runs early in boot without
+# network and only when the home generation changes, so the NixOS module
+# turns it off here and runs syncCommand from a system unit instead.
 #
-# Sync policy (deliberately minimal):
-#   - repo missing            -> clone
-#   - new home-manager gen    -> one `git pull --ff-only`; failure only warns
-#   - same generation (boot)  -> no network access at all
-#   - never deletes or resets the checkout; fix a broken/diverged repo by hand
-#
-# Prints nothing during activation; the last run's full output (git,
-# getdots.sh) is in ~/.local/state/dotfiles-sync.log
-#
-# Usage:
-#   dotfiles.enable = true;
-#   dotfiles.components = [ "nvim" "p10k" ];  # or omit for all
+# The sync's output goes nowhere a user looks on NixOS, so interactive shells
+# print the notice once. In zsh that happens before the p10k instant prompt,
+# which must not be followed by console output.
 {
   config,
   lib,
@@ -24,133 +20,52 @@
 let
   cfg = config.dotfiles;
 
-  gitBin =
-    if config.programs.git.enable then
-      "${config.programs.git.package}/bin/git"
-    else
-      "${pkgs.git}/bin/git";
+  sync = pkgs.writeShellApplication {
+    name = "dotfiles-sync";
+    runtimeInputs = [
+      pkgs.bash
+      pkgs.coreutils
+      (if config.programs.git.enable then config.programs.git.package else pkgs.git)
+    ];
+    text = builtins.readFile ./dotfiles-sync.sh;
+  };
 
-  defaultDir = "${config.home.homeDirectory}/.config/dotfiles";
-  defaultRepoUrl = "https://github.com/ChanningHe/dotfiles.git";
-
-  installArgs =
-    if cfg.installAll then
-      ""
-    else if cfg.components != [ ] then
-      "-i ${lib.concatStringsSep " " cfg.components}"
-    else
-      "";
-
-  # $1 = current home-manager generation path (empty = always sync)
-  dotfilesScript = pkgs.writeShellScript "dotfiles-setup" ''
-    set -euo pipefail
-    # Nix values are defaults so the script can be exercised standalone
-    : "''${DOTFILES_DIR:=${cfg.directory}}"
-    : "''${REPO_URL:=${cfg.repoUrl}}"
-    : "''${BRANCH:=${cfg.branch}}"
-    GEN="''${1:-}"
-    STAMP="$DOTFILES_DIR/.git/dotfiles-synced-gen"
-    NET_TIMEOUT=60
-    LOG="''${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles-sync.log"
-
-    # Quiet activation: everything below goes to the last-run log
-    mkdir -p "$(dirname "$LOG")"
-    exec > "$LOG" 2>&1
-    echo "dotfiles-setup $(date '+%Y-%m-%d %H:%M:%S') gen=''${GEN:-<none>}"
-
-    # Activation has no tty: never prompt, never hang
-    export GIT_TERMINAL_PROMPT=0
-    export GIT_SSH_COMMAND="${pkgs.openssh}/bin/ssh -oBatchMode=yes"
-
-    log()  { echo "dotfiles: $*"; }
-    warn() { echo "dotfiles: WARN: $*" >&2; }
-    stamp() { [ -n "$GEN" ] && echo "$GEN" > "$STAMP" 2>/dev/null || true; }
-
-    if [ ! -d "$DOTFILES_DIR" ]; then
-      log "cloning $REPO_URL ($BRANCH) into $DOTFILES_DIR"
-      if ! ${pkgs.coreutils}/bin/timeout "$NET_TIMEOUT" \
-          ${gitBin} clone --quiet --branch "$BRANCH" "$REPO_URL" "$DOTFILES_DIR"; then
-        warn "clone failed (offline?); nothing linked, retrying on next rebuild"
-        exit 0
-      fi
-      stamp
-    elif [ -n "$GEN" ] && [ "$(cat "$STAMP" 2>/dev/null || true)" = "$GEN" ]; then
-      log "generation unchanged, skipping pull"
-    else
-      stamp
-      stashes_before=$(${gitBin} -C "$DOTFILES_DIR" stash list | wc -l)
-      if ${pkgs.coreutils}/bin/timeout "$NET_TIMEOUT" \
-          ${gitBin} -C "$DOTFILES_DIR" pull --quiet --ff-only --autostash; then
-        log "pulled $(${gitBin} -C "$DOTFILES_DIR" rev-parse --short HEAD)"
-        if [ "$(${gitBin} -C "$DOTFILES_DIR" stash list | wc -l)" -gt "$stashes_before" ]; then
-          # git leaves conflict markers in the tree on autostash failure;
-          # the local edits are already in stash@{0}, so restore upstream
-          ${gitBin} -C "$DOTFILES_DIR" reset --hard --quiet
-          warn "local changes conflicted with upstream and were parked in git stash@{0}"
-        fi
-      else
-        warn "pull failed (offline or diverged); keeping current checkout"
-      fi
-    fi
-
-    INSTALL_SCRIPT="$DOTFILES_DIR/getdots.sh"
-    if [ ! -f "$INSTALL_SCRIPT" ]; then
-      warn "getdots.sh not found at $INSTALL_SCRIPT"
-      exit 0
-    fi
-    ${pkgs.bash}/bin/bash "$INSTALL_SCRIPT" ${installArgs} \
-      || warn "getdots.sh failed (see log above)"
-  '';
+  notice = builtins.readFile ./dotfiles-notice.sh;
 in
 {
   options.dotfiles = {
-    enable = lib.mkEnableOption "dotfiles management via git clone";
+    enable = lib.mkEnableOption "the dotfiles checkout and its links";
 
     repoUrl = lib.mkOption {
       type = lib.types.str;
-      default = defaultRepoUrl;
+      default = "https://github.com/ChanningHe/dotfiles.git";
       description = ''
-        Git repository URL for dotfiles. Defaults to HTTPS so fresh hosts
-        without SSH keys can still clone a public repo.
+        Git URL the checkout is cloned from. It ends up in the Nix store, in
+        systemd unit files and in the journal, so it must never carry
+        credentials. HTTPS lets fresh hosts without SSH keys clone a public
+        repo.
       '';
-      example = "https://github.com/username/dotfiles.git";
     };
 
     directory = lib.mkOption {
       type = lib.types.str;
-      default = defaultDir;
-      description = "Local directory to clone dotfiles into";
+      default = "${config.home.homeDirectory}/.config/dotfiles";
+      defaultText = lib.literalExpression ''"''${config.home.homeDirectory}/.config/dotfiles"'';
+      description = "Writable checkout the links point into.";
     };
 
-    branch = lib.mkOption {
-      type = lib.types.str;
-      default = "main";
-      description = "Git branch to checkout";
-    };
-
-    installAll = lib.mkOption {
+    syncOnActivation = lib.mkOption {
       type = lib.types.bool;
       default = true;
-      description = ''
-        Install all dotfiles by running getdots.sh without arguments.
-        When true, the 'components' option is ignored.
-        Set to false to install only specific components.
-      '';
+      description = "Whether home-manager activation runs the sync.";
     };
 
-    components = lib.mkOption {
-      type = lib.types.listOf lib.types.str;
-      default = [ ];
-      apply = lib.unique;
-      description = ''
-        List of dotfile components to install with -i flag.
-        Only used when installAll = false.
-        Multiple definitions are merged.
-      '';
-      example = [
-        "nvim"
-        "p10k"
-      ];
+    syncCommand = lib.mkOption {
+      type = lib.types.str;
+      readOnly = true;
+      default = "${lib.getExe sync} ${lib.escapeShellArg cfg.directory} ${lib.escapeShellArg cfg.repoUrl}";
+      defaultText = lib.literalMD "the packaged `dotfiles-sync DIR URL`";
+      description = "Sync command without its ATTEMPTS argument.";
     };
   };
 
@@ -166,14 +81,13 @@ in
       }
     ];
 
-    warnings = lib.optional (
-      cfg.installAll && cfg.components != [ ]
-    ) "dotfiles.components is ignored while dotfiles.installAll = true";
+    home.activation.dotfiles = lib.mkIf cfg.syncOnActivation (
+      lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+        run ${cfg.syncCommand} 1 || true
+      ''
+    );
 
-    # $newGenPath is defined by home-manager's activation script; it changes
-    # on every rebuild but not when the NixOS boot service re-runs activation.
-    home.activation.setupDotfiles = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-      run ${dotfilesScript} "$newGenPath" || true
-    '';
+    programs.bash.initExtra = notice;
+    programs.zsh.initContent = lib.mkOrder 450 notice;
   };
 }
