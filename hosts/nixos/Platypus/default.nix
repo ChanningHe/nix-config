@@ -54,6 +54,7 @@ in
       "hosts/common/optional/desktop"
       "hosts/common/optional/steam.nix"
       "hosts/common/optional/audio.nix"
+      "hosts/common/optional/system/numtide-cache.nix"
     ])
   ];
 

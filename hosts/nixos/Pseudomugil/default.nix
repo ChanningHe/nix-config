@@ -65,6 +65,7 @@ in
       "hosts/common/optional/network-storage.nix"
       "hosts/common/optional/system/nvidia-vgpu.nix"
       "hosts/common/optional/services/podman.nix"
+      "hosts/common/optional/system/numtide-cache.nix"
       #"hosts/common/optional/services/incus.nix"
     ])
   ];

@@ -55,6 +55,7 @@ in
       "hosts/common/optional/services/podman.nix"
       "hosts/common/optional/services/komodo-periphery.nix"
       "hosts/common/optional/services/rex-server.nix"
+      "hosts/common/optional/system/numtide-cache.nix"
     ])
   ];
 

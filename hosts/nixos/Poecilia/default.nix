@@ -61,6 +61,7 @@ in
       "hosts/common/optional/services/rex-server.nix"
       "hosts/common/optional/network-storage.nix"
       "hosts/common/optional/ups.nix"
+      "hosts/common/optional/system/numtide-cache.nix"
     ])
   ];
 

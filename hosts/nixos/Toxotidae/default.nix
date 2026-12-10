@@ -52,6 +52,7 @@ in
       "hosts/common/optional/services/hermes-agent.nix"
       "hosts/common/optional/services/rex-server.nix"
       "hosts/common/optional/services/nixbot.nix"
+      "hosts/common/optional/system/numtide-cache.nix"
     ])
   ];
 
