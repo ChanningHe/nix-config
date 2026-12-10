@@ -7,6 +7,7 @@
 let
   hostName = config.hostSpec.hostName;
   deployKey = "nixbot/secrets-deploy-key";
+  url = "https://github.com/ChanningHe/nix-config.git";
 
   # nixbot runs ssh in BatchMode with a throwaway HOME, so the host key must be pinned
   githubKnownHosts = pkgs.writeText "github-known-hosts" ''
@@ -33,12 +34,22 @@ in
     # Per-worker ceiling in MiB
     evalMaxMemorySize = 8192;
 
-    pullBased.repositories.nix-config = {
-      url = "https://github.com/ChanningHe/nix-config.git";
-      defaultBranch = "master";
+    pullBased = {
       # Also authenticates the git+ssh nix-secrets input during flake prefetch
       sshPrivateKeyFile = config.sops.secrets.${deployKey}.path;
       sshKnownHostsFile = "${githubKnownHosts}";
+      repositories = {
+        nix-config = {
+          inherit url;
+          defaultBranch = "master";
+        };
+        # Pull mode polls one branch per project; this one builds the lock bumps
+        # pushed by .github/workflows/flake-update.yml before they reach master
+        nix-config-update = {
+          inherit url;
+          defaultBranch = "flake-update";
+        };
+      };
     };
   };
 }

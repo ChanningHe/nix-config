@@ -47,6 +47,12 @@ update:
 # Update flake inputs and then switch
 switch-update: update switch
 
+# Fast-forward to the lock bump CI pushed to flake-update; check its nixbot build first
+update-merge:
+    git fetch origin flake-update
+    @[ "$(git diff --name-only HEAD...origin/flake-update)" = "flake.lock" ] || { echo "nothing to merge, or flake-update changes more than flake.lock" >&2; exit 1; }
+    git merge --ff-only origin/flake-update
+
 kexec:
     #!/usr/bin/env bash
     set -euo pipefail
