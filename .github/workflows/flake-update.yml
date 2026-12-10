@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: write
+  pull-requests: write
 
 jobs:
   update:
@@ -19,8 +20,13 @@ jobs:
           github_access_token: ${{ github.token }}
       # nix-secrets is a private git+ssh input and this job holds no key for it
       - name: Update every input except nix-secrets
+        # Naming the shell turns on pipefail, so a failed update is not hidden by tee
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          jq -r '.nodes.root.inputs | keys[] | select(. != "nix-secrets")' flake.lock | xargs nix flake update
+          cp flake.lock "$RUNNER_TEMP/old.lock"
+          jq -r '.nodes.root.inputs | keys[] | select(. != "nix-secrets")' flake.lock | xargs nix flake update 2>&1 | tee "$RUNNER_TEMP/update.log"
           if git diff --quiet flake.lock; then
             echo "flake.lock is up to date"
             exit 0
@@ -31,6 +37,18 @@ jobs:
           # nixbot builds every new head of flake-update; skip a push that changes nothing
           if git fetch --depth=1 origin flake-update && [ "$(git rev-parse 'FETCH_HEAD^{tree}')" = "$(git rev-parse 'HEAD^{tree}')" ]; then
             echo "flake-update already holds this lock"
-            exit 0
+          else
+            git push --force origin HEAD:flake-update
           fi
-          git push --force origin HEAD:flake-update
+          {
+            jq -rn --slurpfile old "$RUNNER_TEMP/old.lock" --slurpfile new flake.lock -f .github/flake-update-body.jq
+            printf '\n<details><summary>nix flake update</summary>\n\n```\n'
+            sed -n '/^• /,$p' "$RUNNER_TEMP/update.log"
+            printf '```\n\n</details>\n'
+          } > "$RUNNER_TEMP/body.md"
+          pr=$(gh pr list --head flake-update --state open --json number --jq '.[].number')
+          if [ -n "$pr" ]; then
+            gh api --silent -X PATCH "repos/$GITHUB_REPOSITORY/pulls/$pr" -F body=@"$RUNNER_TEMP/body.md"
+          else
+            gh pr create --base master --head flake-update --title "chore(flake): bump inputs" --body-file "$RUNNER_TEMP/body.md"
+          fi
