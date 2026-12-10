@@ -78,11 +78,15 @@ update() {
 		echo "dotfiles: fetch failed (exit $rc), treating as offline" >&2
 		return 2
 	fi
-	# blocked_reason parses this output, so it must not be translated.
-	if ! out=$(LC_ALL=C git -C "$dir" merge --ff-only --quiet '@{upstream}' 2>&1); then
+	# blocked_reason parses this output, so it must not be translated. Set via
+	# env, not a bash temporary assignment: with no LANG/LC_* in the
+	# environment, nixpkgs bash on macOS intermittently segfaults restoring the
+	# locale inside a command substitution, which reads as a blocked update.
+	if ! out=$(env LC_ALL=C git -C "$dir" merge --ff-only --quiet '@{upstream}' 2>&1); then
 		notice+=("dotfiles: update blocked")
 		blocked_reason "$out"
-		notice+=("cd $dir && git status")
+		# %q keeps the command pasteable and on one line whatever the path holds.
+		notice+=("cd $(printf '%q' "$dir") && git status")
 		return 1
 	fi
 }

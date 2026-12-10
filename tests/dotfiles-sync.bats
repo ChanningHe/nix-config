@@ -1,7 +1,10 @@
+# Each @test runs in its own subshell, so per-test overrides of DIR, HOME and
+# NOTICE are meant to stay local.
+# shellcheck disable=SC2030,SC2031
 bats_require_minimum_version 1.5.0
 
 setup() {
-	SCRIPT="$BATS_TEST_DIRNAME/../modules/home/dotfiles-sync.sh"
+	SCRIPT="${DOTFILES_SYNC_SCRIPT:-$BATS_TEST_DIRNAME/../modules/home/dotfiles-sync.sh}"
 	T="$BATS_TEST_TMPDIR"
 	HOME="$T/home"
 	UPSTREAM="$T/upstream"
@@ -246,6 +249,20 @@ done"
 	[[ "$stderr" == *getdots-output-marker* ]]
 }
 
+# Systemd units and `env -i` callers have no LANG or LC_*; on macOS that once
+# made bash crash restoring the locale after a temporary LC_ALL assignment,
+# intermittently, so one run is not enough to see it.
+@test "up-to-date sync without any locale in the environment never reports a problem" {
+	clone_dir
+
+	for _ in $(seq 25); do
+		run env -i HOME="$HOME" PATH="$PATH" GIT_CONFIG_NOSYSTEM=1 bash "$SCRIPT" "$DIR" "$URL" 1
+
+		[ "$status" -eq 0 ]
+		[ ! -e "$NOTICE" ]
+	done
+}
+
 @test "successful link output is not shown" {
 	clone_dir
 
@@ -337,4 +354,115 @@ done"
 	[ "$status" -eq 0 ]
 	[ -z "$output" ]
 	[ ! -e "$HOME/.local/state/dotfiles/notice.seen" ]
+}
+
+@test "checkout reached through a symlink is fast-forwarded in place" {
+	clone_dir
+	mv "$DIR" "$T/real"
+	ln -s "$T/real" "$DIR"
+	upstream_commit a.conf new
+
+	run bash "$SCRIPT" "$DIR" "$URL" 1
+
+	[ "$status" -eq 0 ]
+	[ "$(head_of "$T/real")" = "$(head_of "$UPSTREAM")" ]
+	[ -L "$DIR" ]
+	[ ! -e "$NOTICE" ]
+}
+
+@test "directory and HOME with spaces are cloned, updated and linked" {
+	HOME="$T/my home"
+	DIR="$T/my dot files"
+	mkdir -p "$HOME"
+	NOTICE="$HOME/.local/state/dotfiles/notice"
+
+	run bash "$SCRIPT" "$DIR" "$URL" 1
+	[ "$status" -eq 0 ]
+	[ "$(head_of "$DIR")" = "$(head_of "$UPSTREAM")" ]
+	[ -e "$HOME/linked" ]
+
+	upstream_commit a.conf new
+	run bash "$SCRIPT" "$DIR" "$URL" 1
+	[ "$status" -eq 0 ]
+	[ "$(head_of "$DIR")" = "$(head_of "$UPSTREAM")" ]
+}
+
+@test "blocked-update notice command works for a directory with spaces" {
+	DIR="$T/my dot files"
+	clone_dir
+	printf 'a1\nlocal\na3\n' >"$DIR/a.conf"
+	upstream_commit a.conf new
+
+	run bash "$SCRIPT" "$DIR" "$URL" 1
+
+	[ "$status" -eq 1 ]
+	cmd=$(grep '^cd ' "$NOTICE")
+	run bash -c "$cmd && pwd"
+	[ "$status" -eq 0 ]
+	[ "${lines[-1]}" = "$DIR" ]
+}
+
+@test "detached HEAD is left alone and reported" {
+	clone_dir
+	git -C "$DIR" checkout -q --detach
+	before=$(head_of "$DIR")
+	upstream_commit a.conf new
+
+	run bash "$SCRIPT" "$DIR" "$URL" 1
+
+	[ "$status" -eq 1 ]
+	[ "$(head_of "$DIR")" = "$before" ]
+	[[ "$(head -n 1 "$NOTICE")" == "dotfiles: update blocked"* ]]
+	[ "$(wc -l <"$NOTICE")" -ge 3 ]
+	[ -e "$HOME/linked" ]
+}
+
+@test "branch without upstream is left alone and reported" {
+	clone_dir
+	git -C "$DIR" checkout -q -b local-only
+	before=$(head_of "$DIR")
+	upstream_commit a.conf new
+
+	run bash "$SCRIPT" "$DIR" "$URL" 1
+
+	[ "$status" -eq 1 ]
+	[ "$(head_of "$DIR")" = "$before" ]
+	[[ "$(head -n 1 "$NOTICE")" == "dotfiles: update blocked"* ]]
+	[ "$(wc -l <"$NOTICE")" -ge 3 ]
+}
+
+@test "checkout without getdots.sh is reported as a link failure" {
+	git -C "$UPSTREAM" rm -q getdots.sh
+	git -C "$UPSTREAM" commit -qm nolink
+
+	run bash "$SCRIPT" "$DIR" "$URL" 1
+
+	[ "$status" -eq 1 ]
+	[ "$(head_of "$DIR")" = "$(head_of "$UPSTREAM")" ]
+	[[ "$(head -n 1 "$NOTICE")" == "dotfiles: link failed"* ]]
+}
+
+@test "sync killed by SIGTERM mid-clone does not block the next run" {
+	# shellcheck disable=SC2016
+	(
+		fake git 'for a; do [ "$a" != clone ] || { mkdir -p "${!#}/.git"; exec sleep 5; }; done'
+		bash "$SCRIPT" "$DIR" "$URL" 1 &
+		pid=$!
+		for _ in $(seq 100); do
+			[ -d "$DIR.partial/.git" ] && break
+			sleep 0.1
+		done
+		[ -d "$DIR.partial/.git" ]
+		kill -TERM "$pid"
+		wait "$pid" || true
+		pkill -P "$pid" -f 'sleep 5' || true
+	)
+	[ ! -e "$DIR" ]
+
+	run bash "$SCRIPT" "$DIR" "$URL" 1
+
+	[ "$status" -eq 0 ]
+	[ "$(head_of "$DIR")" = "$(head_of "$UPSTREAM")" ]
+	[ ! -e "$DIR.partial" ]
+	[ ! -e "$NOTICE" ]
 }
