@@ -16,7 +16,14 @@ in
     pkgs.runCommand "bats-test"
       {
         src = ./.;
-        buildInputs = builtins.attrValues { inherit (pkgs) bats yq-go inetutils; };
+        buildInputs = builtins.attrValues {
+          inherit (pkgs)
+            bats
+            yq-go
+            inetutils
+            git
+            ;
+        };
       }
       ''
         cd $src
