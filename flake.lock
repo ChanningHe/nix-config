@@ -388,11 +388,11 @@
         "xnulinux-nopac": "xnulinux-nopac"
       },
       "locked": {
-        "lastModified": 1796956693,
-        "narHash": "sha256-3nGz7Hl18U2uq+5u5CJxzAjfpiOpQrqO1QPio/bPAFk=",
+        "lastModified": 1796959866,
+        "narHash": "sha256-VPM2S580qS8dSKtPzmjqRT6drOrYO8jUo5A8NZrvXaw=",
         "owner": "ChanningHe",
         "repo": "nix-orchard",
-        "rev": "dd95e4ad619b8d5669e0dc5fb4da9ba873596a99",
+        "rev": "ca6adb0503b1f4b8d80b1c95ee94c4fdb8176623",
         "type": "github"
       },
       "original": {
