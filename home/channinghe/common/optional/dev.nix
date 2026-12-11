@@ -21,7 +21,6 @@
     devenv
     # lsp
     nil
-    nixd
     # langs
     go
     gcc
