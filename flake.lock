@@ -380,6 +380,27 @@
         "type": "github"
       }
     },
+    "nix-orchard": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ],
+        "xnulinux-nopac": "xnulinux-nopac"
+      },
+      "locked": {
+        "lastModified": 1796956693,
+        "narHash": "sha256-3nGz7Hl18U2uq+5u5CJxzAjfpiOpQrqO1QPio/bPAFk=",
+        "owner": "ChanningHe",
+        "repo": "nix-orchard",
+        "rev": "dd95e4ad619b8d5669e0dc5fb4da9ba873596a99",
+        "type": "github"
+      },
+      "original": {
+        "owner": "ChanningHe",
+        "repo": "nix-orchard",
+        "type": "github"
+      }
+    },
     "nix-secrets": {
       "inputs": {
         "nixpkgs": [
@@ -657,6 +678,7 @@
         "niks3": "niks3",
         "niri": "niri",
         "nix-darwin": "nix-darwin",
+        "nix-orchard": "nix-orchard",
         "nix-secrets": "nix-secrets",
         "nix-vz-builder": "nix-vz-builder",
         "nixbot": "nixbot",
@@ -839,6 +861,45 @@
       "original": {
         "owner": "pyproject-nix",
         "repo": "uv2nix",
+        "type": "github"
+      }
+    },
+    "xnulinux": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796661464,
+        "narHash": "sha256-NPPhL6dM8u7lnPQnWWnaYX5iGObKYvPKC3rxytSinKQ=",
+        "ref": "refs/heads/main",
+        "rev": "1d2af515b3d83e4825bab9a597937136f882061e",
+        "revCount": 393,
+        "type": "git",
+        "url": "https://github.com/AFK-surf/xnulinux.git"
+      },
+      "original": {
+        "rev": "1d2af515b3d83e4825bab9a597937136f882061e",
+        "type": "git",
+        "url": "https://github.com/AFK-surf/xnulinux.git"
+      }
+    },
+    "xnulinux-nopac": {
+      "inputs": {
+        "nixpkgs": [
+          "nix-orchard",
+          "nixpkgs"
+        ],
+        "xnulinux": "xnulinux"
+      },
+      "locked": {
+        "lastModified": 1796952394,
+        "narHash": "sha256-5dM5vZpPinB7ga/93VS4fju6YutOXH0nih3JzzwCnWA=",
+        "owner": "ChanningHe",
+        "repo": "xnulinux-nopac",
+        "rev": "0aba79d552dc312466080ffd765563367bd4575c",
+        "type": "github"
+      },
+      "original": {
+        "owner": "ChanningHe",
+        "repo": "xnulinux-nopac",
         "type": "github"
       }
     },

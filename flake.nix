@@ -284,6 +284,12 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    # Headless aarch64-darwin builder VM on ARM64 Linux (module builds from our pkgs)
+    nix-orchard = {
+      url = "github:ChanningHe/nix-orchard";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     #
     # ========= Personal Repositories =========
     #
