@@ -96,7 +96,11 @@ in
         wants = [ "network-online.target" ];
         after = [ "network-online.target" ];
         # attic resolves config.toml/netrc relative to $HOME
-        environment.HOME = config.hostSpec.home;
+        environment = {
+          HOME = config.hostSpec.home;
+          # tokio defaults to one worker per core; an idle watcher needs few.
+          TOKIO_WORKER_THREADS = "4";
+        };
         serviceConfig = {
           # watch-store exits if the server is down at startup, and the server
           # may be a container that comes up well after docker.service. Wait in

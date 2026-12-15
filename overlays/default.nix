@@ -43,6 +43,15 @@ let
     unstable = import inputs.nixpkgs-unstable {
       system = final.stdenv.hostPlatform.system;
       config.allowUnfree = true;
+      overlays = [
+        (_: uprev: {
+          # Upstream streams each NAR through an unbounded channel, so a slow
+          # upload buffers the whole NAR in RAM (15.8G peak in watch-store).
+          attic-client = uprev.attic-client.overrideAttrs (old: {
+            patches = (old.patches or [ ]) ++ [ ./attic-bounded-nar-channel.patch ];
+          });
+        })
+      ];
     };
   };
 

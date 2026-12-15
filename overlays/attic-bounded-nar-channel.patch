@@ -1,0 +1,64 @@
+--- a/attic/src/nix_store/bindings/mod.rs
++++ b/attic/src/nix_store/bindings/mod.rs
+@@ -43,11 +43,13 @@
+ // (tokio, crossbeam, flume)
+ mod mpsc {
+     // Tokio
+-    pub use tokio::sync::mpsc::{
+-        UnboundedReceiver, UnboundedSender, error::SendError, unbounded_channel,
+-    };
++    pub use tokio::sync::mpsc::{Receiver, Sender, channel, error::SendError};
+ }
+
++/// Chunks buffered between the Nix C++ reader and the uploader. Bounded so
++/// a slow upload throttles the reader instead of buffering the whole NAR.
++const NAR_CHANNEL_CAPACITY: usize = 16;
++
+ /// Async write request.
+ #[derive(Debug)]
+ enum AsyncWriteMessage {
+@@ -59,18 +61,18 @@
+ /// Async write request sender.
+ #[derive(Clone)]
+ pub struct AsyncWriteSender {
+-    sender: mpsc::UnboundedSender<AsyncWriteMessage>,
++    sender: mpsc::Sender<AsyncWriteMessage>,
+ }
+
+ impl AsyncWriteSender {
+     fn send(&mut self, data: &[u8]) -> Result<(), mpsc::SendError<AsyncWriteMessage>> {
+         let message = AsyncWriteMessage::Data(Vec::from(data));
+-        self.sender.send(message)
++        self.sender.blocking_send(message)
+     }
+
+     fn eof(&mut self) -> Result<(), mpsc::SendError<AsyncWriteMessage>> {
+         let message = AsyncWriteMessage::Eof;
+-        self.sender.send(message)
++        self.sender.blocking_send(message)
+     }
+
+     pub(crate) fn rust_error(
+@@ -78,19 +80,19 @@
+         error: impl std::error::Error,
+     ) -> Result<(), impl std::error::Error> {
+         let message = AsyncWriteMessage::Error(error.to_string());
+-        self.sender.send(message)
++        self.sender.blocking_send(message)
+     }
+ }
+
+ /// A wrapper of the `AsyncWrite` trait for the synchronous Nix C++ land.
+ pub struct AsyncWriteAdapter {
+-    receiver: mpsc::UnboundedReceiver<AsyncWriteMessage>,
++    receiver: mpsc::Receiver<AsyncWriteMessage>,
+     eof: bool,
+ }
+
+ impl AsyncWriteAdapter {
+     pub fn new() -> (Self, Box<AsyncWriteSender>) {
+-        let (sender, receiver) = mpsc::unbounded_channel();
++        let (sender, receiver) = mpsc::channel(NAR_CHANNEL_CAPACITY);
+
+         let r = Self {
+             receiver,
