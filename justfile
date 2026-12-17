@@ -92,22 +92,13 @@ facter:
     sudo chown "$(id -u):$(id -g)" "$dest"
     echo "Wrote $dest"
 
-# Deploy (update) an existing NixOS host via deploy-rs, with auto-rollback
+# Deploy existing NixOS hosts via deploy-rs (auto-rollback): just deploy A [B...] [--deploy-rs-flags]
 deploy hostname *ARGS:
-    nix run .#deploy -- --skip-checks .#{{ hostname }} {{ ARGS }}
+    scripts/deploy-rs.sh {{ hostname }} {{ ARGS }}
 
-# Host running the LAN attic cache; deploy-all handles it first, on its own
-cache_host := "Annulatus"
-
-# Deploy every node: cache host first, wait for attic, then the rest as one batch
+# Deploy every reachable node: attic cache host first, then the rest as one batch
 deploy-all *ARGS: rebuild-pre
-    nix run .#deploy -- --skip-checks .#{{ cache_host }} {{ ARGS }}
-    scripts/wait-attic.sh {{ cache_host }}
-    just deploy-others {{ ARGS }}
-
-# Deploy every node except the cache host; a failure rolls back the whole batch
-deploy-others *ARGS:
-    nix run .#deploy -- --skip-checks --targets $(nix eval --raw .#deploy.nodes --apply 'ns: toString (map (n: ".#" + n) (builtins.filter (n: n != "{{ cache_host }}") (builtins.attrNames ns)))') {{ ARGS }}
+    scripts/deploy-rs.sh --all {{ ARGS }}
 
 # Update nix-secrets flake
 update-nix-secrets:

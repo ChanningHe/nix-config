@@ -1,4 +1,4 @@
-# deploy-rs node definitions, consumed by scripts/spawn.sh (deploy step).
+# deploy-rs node definitions, driven by scripts/deploy-rs.sh (`just deploy`).
 # Factored out of flake.nix to keep the main outputs lean.
 {
   inputs,
@@ -29,8 +29,8 @@ in
     ];
     # Build on the target host. The control machine is aarch64-darwin and the
     # local x86_64-linux builder (nix-vz-builder) has been unreliable on kernel
-    # module builds; remote build sidesteps it. Override per-invocation with
-    # `--remote-build false` if you want to build locally.
+    # module builds; remote build sidesteps it. The CLI `--remote-build` flag
+    # can only force it on for every node, never off.
     # Low-memory hosts (optional/system/low-mem.nix) never build on themselves.
     remoteBuild = !nixosConfigurations.${host}.config.hostSpec.isLowMem;
     profiles.system = {

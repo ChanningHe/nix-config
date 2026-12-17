@@ -112,11 +112,13 @@ needed to *update* a host:
 
 ```bash
 just deploy Toxotidae            # switch to the latest config, auto-rollback
+just deploy-all                  # every reachable host, attic cache host first
 ```
 
-Login is as the primary user (root SSH is disabled); deploy-rs sudo's to
-activate, authenticating via the forwarded SSH agent (`pam_ssh_agent_auth`), so
-the local agent must hold the user's key.
+[`scripts/deploy-rs.sh`](../scripts/deploy-rs.sh) probes each host's sshd
+first (plain TCP, no auth): named hosts must be up, `deploy-all` skips the ones
+that are down. Login is as root with hardware keys only, so each new SSH
+connection costs a YubiKey touch.
 
 ## Nix pieces
 
@@ -141,8 +143,6 @@ spawn is thin because the heavy lifting is declarative:
 
 - **`facter.json` visibility**: it must be committed (or the tree dirty) for the
   flake build to see it. spawn `git add`s it after install.
-- **agent-sudo**: every host must enable `security.pam.sshAgentAuth` (via
-  `yubikey.nix`) and the local agent must hold the key, or deploy hangs on sudo.
 - **x86_64-linux builds from a Mac** go through the configured remote builders.
 - **magic-rollback** only catches connectivity loss at activation, not a config
   that fails to boot on the next reboot.
