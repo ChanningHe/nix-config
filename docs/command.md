@@ -52,6 +52,21 @@ sudo darwin-rebuild switch --flake .#$HOSTNAME
 ```
 
 
+## Unpushed nix-secrets
+
+Builds take `nix-secrets` from GitHub (`flake.nix`), so local edits in
+`../nix-secrets` are ignored until pushed. To try them first, override the input:
+
+```bash
+just switch --override-input nix-secrets ../nix-secrets
+just deploy Toxotidae -- --override-input nix-secrets ../nix-secrets
+```
+
+The checkout is read as a git repo: uncommitted edits to tracked files count,
+new files need `git add`. `flake.lock` is untouched; after pushing, run
+`just update-nix-secrets` as usual. Offline, `nix flake update nix-secrets` warns
+and keeps the locked version, so `just switch` still works.
+
 ## Reset Nvidia
 ```
 sudo systemctl stop nvidia-vgpu-mgr nvidia-vgpud

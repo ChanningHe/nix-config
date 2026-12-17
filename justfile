@@ -17,7 +17,7 @@ rebuild-pre: update-nix-secrets
 check *ARGS:
     nix flake check --keep-going --show-trace {{ ARGS }}
 
-# Build and activate the current host; ARGS go to nh (--ask, --diff full, -H host, --option eval-cache false)
+# Build and activate the current host; ARGS go to nh (--ask, --diff full, -H host, --option eval-cache false, --override-input nix-secrets ../nix-secrets)
 [group('build')]
 switch *ARGS: rebuild-pre && check-sops
     scripts/rebuild.sh switch {{ ARGS }}
