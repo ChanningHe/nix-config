@@ -1,50 +1,55 @@
 # spawn — provision a NixOS host
 
-`scripts/spawn.sh` (alias `just spawn`) provisions a NixOS host from nothing to
-a fully deployed system. It is **state-driven**: instead of fixed phases and
-flags like `--target-installer`, it probes the repo and the target, computes
-what is still missing, shows a plan, and runs only those steps. This makes it
-**idempotent** (re-running skips finished work) and **resumable** (pick up after
-a failure by just running it again).
+`scripts/spawn.sh` (alias `just spawn`) takes a NixOS host from nothing to its
+final system. It is **state-driven**: it probes the repo and the target,
+computes what is still missing, shows a plan, and runs only those steps. Re-run
+it after a failure and it resumes; re-run it on a finished host and it does
+nothing.
 
-Most logic lives in Nix, not the script — see [Nix pieces](#nix-pieces).
+Flags and examples: `scripts/spawn.sh --help` (the authoritative list).
 
 ## Steps
 
-| Step | Does | Needs |
-|------|------|-------|
-| `scaffold` | Host config from the template: `hosts/nixos/<host>/default.nix`, `home/channinghe/<host>.nix`, a `network.nix` entry. Sets the disk `layout` and hostId, and `git add`s the new host. | — |
-| `secrets` | Generate the SSH host key, write it to sops, copy the user password from `shared.yaml`, `just rekey`. | — |
-| `disk` | SSH the target, pick the most stable disk alias (by-id > by-path > raw) and the primary NIC MAC, back-fill `default.nix` / `network.nix`. | `-d <ip>` |
-| `install` | `nixos-anywhere`: disko + **nixos-facter** + install + reboot, using the **full** host config. Generates `facter.json`. | `-d <ip>`, secrets |
+| Step | Does |
+|------|------|
+| `scaffold` | Host config from the template (system host dir, home file, network entry), disk layout and hostId; `git add`s the new files. |
+| `secrets` | Generates the SSH host key, writes it to sops, registers the host for decryption. |
+| `disk` | Over SSH, picks the most stable disk alias and the primary NIC MAC and back-fills them into the config. |
+| `install` | `nixos-anywhere`: disko + nixos-facter + install + reboot, using the **full** host config. |
 
-install uses the main flake (`.#<host>`), so the rebooted system is already
-complete — there is no deploy step. To **update** an existing host later, use
-`just deploy <host>` (see [below](#updating-an-existing-host)).
+Install builds the real `.#<host>`, so the rebooted machine is already final;
+there is no deploy step. Later updates go through `just deploy <host>`.
+
+`--only`, `--from` and `--skip` override the computed plan; `--dry-run` prints
+it without acting.
 
 ## State detection
 
-The target is classified by SSH probe (`findmnt /`, `hostname`, `nixos-version`):
+The target is classified over SSH, and the plan follows from it:
 
 | State | Meaning | Effect |
 |-------|---------|--------|
 | `UNREACHABLE` | SSH down | disk/install error out |
-| `NON_NIXOS` | generic Linux | install kexecs first |
-| `INSTALLER` | root is tmpfs/overlay | install skips kexec |
-| `INSTALLED_THIS` | installed, hostname matches | install is skipped |
-| `INSTALLED_OTHER` | installed, different host | confirm before reinstalling |
+| `NON_NIXOS` | generic Linux | install kexecs into an installer first |
+| `INSTALLER` | running a NixOS installer | install proceeds directly |
+| `INSTALLED_THIS` | already this host | install is skipped |
+| `INSTALLED_OTHER` | installed as another host | asks before wiping |
 
-This replaces the old `--target-installer` flag.
+The plan is shown once, `terraform plan`/`apply` style, before anything runs.
+Run it inside `nix develop` (it needs sops, yq, ssh-to-age, …).
 
-## Usage
+## Why it is thin
 
-```bash
-just spawn Mola -d 10.40.20.101 --disk-layout ext4    # full run
-just spawn Mola --only scaffold                        # just one step
-just spawn Mola -d 10.40.20.101 --from install         # resume from install
-```
+- **Disk layout** comes from `lib.custom.bootDiskLayout`, a plain function the
+  host's `imports` call. It returns the disko layout *and* the matching
+  bootloader together, so a host cannot be installable but unbootable. It is a
+  function rather than a config-driven module because choosing `imports` from
+  `config` would recurse.
+- **nixos-facter** replaces `hardware-configuration.nix`; `facter.json` is
+  generated during install.
+- **deploy-rs** (`deploy.nix`) only matters afterwards, for updates.
 
-Direct: `scripts/spawn.sh <host> [options]`.
+## Caveats
 
 ### Options
 

@@ -1,17 +1,17 @@
-Notes
+# Notes
+
 ## NixOS
 
-###
-build nixos live installer image
+### Live installer image
 ```
 nix build --impure .#nixosConfigurations.iso.config.system.build.isoImage
 # or
 # just iso
 ```
 
-# Add New Hosts
+## Add New Hosts
 
-See [add-new-host.md](add-new-host.md).
+See [spawn.md](spawn.md).
 
 ## Manual
 
@@ -41,9 +41,9 @@ eval "$(ssh-agent -s)"
 $(brew --prefix)/bin/ssh-add ~/.ssh/ssh-key
 ```
 
-Download nix-darwin and rebuild the system
+Download nix-darwin and rebuild the system (`<release>` matches the nix-darwin input in `flake.nix`)
 ```bash
-sudo nix run nix-darwin/nix-darwin-26.11#darwin-rebuild --extra-experimental-features "nix-command flakes" -- switch --flake .#$(scutil --get LocalHostName)
+sudo nix run nix-darwin/nix-darwin-<release>#darwin-rebuild --extra-experimental-features "nix-command flakes" -- switch --flake .#$(scutil --get LocalHostName)
 ```
 
 Rebuild the system with darwin-rebuild
