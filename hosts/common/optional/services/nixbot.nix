@@ -7,6 +7,7 @@
 let
   hostName = config.hostSpec.hostName;
   deployKey = "nixbot/secrets-deploy-key";
+  evalCacheDir = "/var/lib/nixbot/eval-cache";
   url = "https://github.com/ChanningHe/nix-config.git";
 
   # nixbot runs ssh in BatchMode with a throwaway HOME, so the host key must be pinned
@@ -33,6 +34,14 @@ in
     # evalWorkerCount = 2;
     # Per-worker ceiling in MiB
     evalMaxMemorySize = 8192;
+    # Only our own branches are evaluated, so a writable cache shared across evals is safe
+    evalCommand = [
+      "${pkgs.unstable.iets}/bin/iets"
+      "eval-jobs"
+      "--cache-dir"
+      evalCacheDir
+    ];
+    evalWritablePaths = [ evalCacheDir ];
 
     pullBased = {
       # Also authenticates the git+ssh nix-secrets input during flake prefetch
@@ -52,4 +61,7 @@ in
       };
     };
   };
+
+  # bwrap binds evalWritablePaths, so the directory must exist before the first eval
+  systemd.tmpfiles.rules = [ "d ${evalCacheDir} 0700 nixbot nixbot - -" ];
 }
