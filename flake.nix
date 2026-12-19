@@ -231,7 +231,7 @@
     nixos-facter-modules.url = "github:nix-community/nixos-facter-modules";
 
     deploy-rs = {
-      url = "github:serokell/deploy-rs";
+      url = "github:ChanningHe/deploy-rs/feat/host-status";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 

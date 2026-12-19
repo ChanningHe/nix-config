@@ -24,7 +24,7 @@ usage() {
 }
 
 deploy() {
-	nix run .#deploy -- --skip-checks "$@"
+	nix run .#deploy -- --skip-checks --host-status "$@"
 }
 
 # The node's hostname is its ~/.ssh/config alias; resolve it the way ssh would.
