@@ -6,8 +6,12 @@
   nixosConfigurations,
 }:
 let
-  # Deployable hosts: every nixos host except the live installer image.
-  deployable = lib.filter (h: h != "iso") (builtins.attrNames nixosConfigurations);
+  # The live installer image, and the laptop that rebuilds itself.
+  excluded = [
+    "iso"
+    "Werneri"
+  ];
+  deployable = lib.subtractLists excluded (builtins.attrNames nixosConfigurations);
   activationLib =
     host: inputs.deploy-rs.lib.${nixosConfigurations.${host}.pkgs.stdenv.hostPlatform.system};
 in

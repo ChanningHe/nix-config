@@ -26,6 +26,11 @@
       lib = mkLib nixpkgs;
       darwinLib = mkLib inputs.nixpkgs-darwin;
 
+      # Hosts that evaluate against another nixpkgs than ours
+      hostNixpkgs = {
+        Werneri = inputs.aurora.inputs.nixpkgs;
+      };
+
     in
     {
       #
@@ -41,13 +46,18 @@
       nixosConfigurations = builtins.listToAttrs (
         map (host: {
           name = host;
-          value = nixpkgs.lib.nixosSystem {
-            specialArgs = {
-              inherit inputs outputs lib;
-              isDarwin = false;
+          value =
+            let
+              np = hostNixpkgs.${host} or nixpkgs;
+            in
+            np.lib.nixosSystem {
+              specialArgs = {
+                inherit inputs outputs;
+                lib = mkLib np;
+                isDarwin = false;
+              };
+              modules = [ ./hosts/nixos/${host} ];
             };
-            modules = [ ./hosts/nixos/${host} ];
-          };
         }) (builtins.attrNames (builtins.readDir ./hosts/nixos))
       );
 
@@ -180,6 +190,9 @@
       url = "github:nix-community/home-manager/release-26.11";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+
+    # Apple Silicon Linux. No follows: its binary cache only covers its own nixpkgs.
+    aurora.url = "github:aurora-silicon/nixos-aurora/channel-testing";
 
     nixpkgs-darwin.url = "github:NixOS/nixpkgs/nixpkgs-26.11";
 
