@@ -1,22 +1,15 @@
 {
   pkgs,
   lib,
-  config,
   isDarwin,
   ...
 }:
 let
   isLinux = !isDarwin;
-  inherit (config.hostSpec) username;
 
   # One origin for every host, so a single pamu2fcfg registration works everywhere.
   u2fOrigin = "pam://shoal-pam";
   u2fAuthFile = "/etc/u2f_mappings";
-
-  # Only hardware-backed keys may authorize sudo; plain login keys must not.
-  sudoKeys =
-    lib.filter (lib.hasPrefix "sk-")
-      config.users.users.${username}.openssh.authorizedKeys.keys;
 in
 lib.mkMerge [
   {
@@ -42,8 +35,6 @@ lib.mkMerge [
   (lib.optionalAttrs isLinux {
     services.pcscd.enable = true;
     services.udev.packages = [ pkgs.yubikey-personalization ];
-
-    environment.etc."ssh/sudo_keys.d/${username}".text = lib.concatLines (map lib.trim sudoKeys);
 
     security.pam = {
       rssh = {

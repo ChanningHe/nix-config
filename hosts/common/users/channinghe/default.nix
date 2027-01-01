@@ -13,6 +13,7 @@ let
   readEntries = dir: map (f: lib.trim (builtins.readFile f)) (lib.filesystem.listFilesRecursive dir);
   # One `pamu2fcfg -n -o pam://shoal-pam -i pam://shoal-pam` output per YubiKey
   u2fCreds = map (lib.removePrefix ":") (readEntries ./u2f);
+  hardwareKeys = import ./hardware-keys.nix { inherit lib; };
 in
 {
   # Read by pam_u2f, see services/yubikey.nix
@@ -24,7 +25,9 @@ in
     shell = pkgs.bashInteractive;
 
     # These get placed into /etc/ssh/authorized_keys.d/<name> on nixos
-    openssh.authorizedKeys.keys = readEntries ./keys;
+    openssh.authorizedKeys.keys = hardwareKeys ++ [
+      (lib.trim (builtins.readFile ./hl-intrl.pub))
+    ];
   };
 
   programs.zsh = {

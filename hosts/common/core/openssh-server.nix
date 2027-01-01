@@ -31,10 +31,10 @@ in
       GatewayPorts = "clientspecified";
     };
 
-    # Root reads only the Nix-managed (sk-only) key file, never a mutable
-    # /root/.ssh/authorized_keys. Other users (e.g. rl-man) keep the homedir file.
+    # Root and the primary user read only the Nix-managed key file, never a
+    # mutable ~/.ssh/authorized_keys. Other users (e.g. rl-man) keep the homedir file.
     extraConfig = ''
-      Match User root
+      Match User root,${config.hostSpec.username}
         AuthorizedKeysFile /etc/ssh/authorized_keys.d/%u
     '';
 

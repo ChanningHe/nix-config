@@ -9,6 +9,7 @@
 let
   isoSystemFromEnv = builtins.getEnv "NIXOS_ISO_SYSTEM";
   isoSystem = if isoSystemFromEnv == "" then "x86_64-linux" else isoSystemFromEnv;
+  hardwareKeys = import ../../common/users/channinghe/hardware-keys.nix { inherit lib; };
 in
 {
   imports = lib.flatten [
@@ -48,8 +49,7 @@ in
     hashedPassword = lib.mkForce config.users.users.${config.hostSpec.username}.hashedPassword;
 
     # Copy SSH keys
-    openssh.authorizedKeys.keys =
-      config.users.users.${config.hostSpec.username}.openssh.authorizedKeys.keys;
+    openssh.authorizedKeys.keys = hardwareKeys;
   };
 
   # Commit time of the config (pure, unlike builtins.currentTime), as
