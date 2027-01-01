@@ -26,11 +26,24 @@ let
       # neovide = final.unstable.neovide;
       # vimPlugins = final.unstable.vimPlugins;
 
-      # pam_rssh accepts FIDO signatures without the user-presence flag, so a
-      # tampered sk key handle could sudo without a touch.
-      pam_rssh = prev.pam_rssh.overrideAttrs (old: {
-        patches = (old.patches or [ ]) ++ [ ./pam_rssh-require-user-presence.patch ];
-      });
+      # First release that verifies ssh-mldsa44-ed25519 keys; nixpkgs has 1.2.1.
+      pam_rssh = prev.pam_rssh.overrideAttrs (
+        finalAttrs: old: {
+          version = "1.2.4-rc1";
+          src = prev.fetchFromGitHub {
+            owner = "z4yx";
+            repo = "pam_rssh";
+            tag = "v${finalAttrs.version}";
+            hash = "sha256-+RIAryn073zG8fCZvBH96Lk5JqnPkIPpuu+J48bF7/k=";
+            fetchSubmodules = true;
+          };
+          cargoDeps = prev.rustPlatform.fetchCargoVendor {
+            inherit (finalAttrs) src;
+            hash = "sha256-5oIokagRUQaiXZ/EBVyiw1Dpb8EEf9nanKJWNoI2iS0=";
+          };
+          nativeBuildInputs = old.nativeBuildInputs ++ [ prev.rustPlatform.bindgenHook ];
+        }
+      );
     };
 
   modifications = final: prev: {
