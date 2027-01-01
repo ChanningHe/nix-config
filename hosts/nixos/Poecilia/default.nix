@@ -56,6 +56,7 @@ in
       "hosts/common/optional/services/smartctl-exporter.nix"
       #"hosts/common/optional/services/easytier.nix"
       "hosts/common/optional/services/attic.nix"
+      "hosts/common/optional/services/nix-builder.nix"
       "hosts/common/optional/services/zfs-zed-mail.nix"
       "hosts/common/optional/services/znapzend.nix"
       "hosts/common/optional/services/rex-server.nix"

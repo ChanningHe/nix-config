@@ -45,6 +45,7 @@ in
       # ========== Optional Configs ==========
       #
       "hosts/common/optional/services/attic.nix"
+      "hosts/common/optional/services/nix-builder.nix"
       "hosts/common/optional/system/qemu-guest.nix"
       "hosts/common/optional/network-storage.nix"
       "hosts/common/optional/services/docker.nix"
