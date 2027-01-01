@@ -60,6 +60,15 @@
     ".GlobalPreferences"."com.apple.mouse.scaling" = -1.0;
   };
 
+  #
+  # ========== SSH client ==========
+  #
+  # Apple's crypto.conf (via 100-macos.conf) prefers P-256 key exchange. ssh
+  # keeps the first value it reads, so this file has to sort before that one.
+  environment.etc."ssh/ssh_config.d/000-pq-kex.conf".text = ''
+    KexAlgorithms ^mlkem768x25519-sha256
+  '';
+
   # ========== Nix Registry & NixPath ==========
   #
   # NOTE: On Darwin, we need to use mkForce to override nix-darwin's defaults
