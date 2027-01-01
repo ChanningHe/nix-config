@@ -1,4 +1,5 @@
 {
+  config,
   pkgs,
   lib,
   isDarwin,
@@ -6,6 +7,7 @@
 }:
 let
   isLinux = !isDarwin;
+  inherit (config.hostSpec) username;
 
   # One origin for every host, so a single pamu2fcfg registration works everywhere.
   u2fOrigin = "pam://shoal-pam";
@@ -35,6 +37,10 @@ lib.mkMerge [
   (lib.optionalAttrs isLinux {
     services.pcscd.enable = true;
     services.udev.packages = [ pkgs.yubikey-personalization ];
+
+    environment.etc."ssh/sudo_keys.d/${username}".text =
+      lib.concatLines
+        config.users.users.${username}.openssh.authorizedKeys.keys;
 
     security.pam = {
       rssh = {

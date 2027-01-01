@@ -7,7 +7,6 @@
 }:
 let
   hostSpec = config.hostSpec;
-  hardwareKeys = import ./hardware-keys.nix { inherit lib; };
   ifTheyExist = groups: builtins.filter (group: builtins.hasAttr group config.users.groups) groups;
 
   # Decrypt password to /run/secrets-for-users/ so it can be used to create the user
@@ -53,11 +52,8 @@ in
     hashedPasswordFile = config.users.users.${hostSpec.username}.hashedPasswordFile;
     hashedPassword = config.users.users.${hostSpec.username}.hashedPassword; # This comes from hosts/common/optional/minimal.nix and gets overridden if sops is working
     # deploy-rs logs in as root; hardware keys only, so root still costs a YubiKey touch
-    openssh.authorizedKeys.keys = hardwareKeys;
+    openssh.authorizedKeys.keys = config.users.users.${hostSpec.username}.openssh.authorizedKeys.keys;
   };
-
-  # Keys that may authorize sudo through pam_rssh, see services/yubikey.nix
-  environment.etc."ssh/sudo_keys.d/${hostSpec.username}".text = lib.concatLines hardwareKeys;
 
   # Create ssh sockets directory for controlpaths when homemanager not loaded (i.e. isMinimal)
   systemd.tmpfiles.rules =
