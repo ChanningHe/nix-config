@@ -36,6 +36,14 @@ lib.mkMerge [
   })
   (lib.optionalAttrs isLinux {
     services.pcscd.enable = true;
+    services.yubikey-agent = {
+      enable = config.hostSpec.useYubikey;
+      package = pkgs.unstable.yubikey-agent;
+    };
+    # Both agents set SSH_AUTH_SOCK, so only one may run
+    home-manager.users.${username}.services.ssh-agent.enable = lib.mkIf config.hostSpec.useYubikey (
+      lib.mkForce false
+    );
     services.udev.packages = [ pkgs.yubikey-personalization ];
 
     environment.etc."ssh/sudo_keys.d/${username}".text =
@@ -45,7 +53,10 @@ lib.mkMerge [
     security.pam = {
       rssh = {
         enable = true;
-        settings.auth_key_file = "/etc/ssh/sudo_keys.d/$ruser";
+        settings = {
+          auth_key_file = "/etc/ssh/sudo_keys.d/$ruser";
+          cue = true;
+        };
       };
       u2f = {
         enable = true;

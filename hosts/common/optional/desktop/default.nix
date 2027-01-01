@@ -10,6 +10,8 @@
     ./keyd.nix
   ];
 
+  hostSpec.useYubikey = true;
+
   # GDM lists both sessions; niri is preselected, GNOME stays as the fallback.
   services.displayManager.defaultSession = "niri";
 
