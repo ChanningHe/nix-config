@@ -1,9 +1,9 @@
-# Per-user ssh-agent on a fixed socket, run by launchd.
+# Per-user yubikey-agent on a fixed socket, run by launchd.
 #
-# - Fixed socket so nix-daemon (root) can reach it via IdentityAgent.
+# - Serves only the PIV keys of the plugged-in YubiKey and refuses ssh-add, so
+#   software keys are used straight from their files.
 # - SSH_AUTH_SOCK / SSH_ASKPASS exported to shells and to GUI apps (launchctl setenv).
-# - Keys are added on first use by the client's `AddKeysToAgent yes`.
-# - Built-in askpass: dialogs only; the touch prompt is closed by the agent (SIGTERM) once touched.
+# - Built-in askpass: dialogs only, for prompts of ssh itself. The agent has its own PIN dialog.
 {
   config,
   lib,
@@ -35,11 +35,6 @@ let
     end run
   '';
 
-  startAgent = pkgs.writeShellScript "ssh-agent-start" ''
-    rm -f "${cfg.socket}"
-    exec ${lib.getExe' pkgs.openssh "ssh-agent"} -D -a "${cfg.socket}"
-  '';
-
   agentEnv = {
     SSH_AUTH_SOCK = cfg.socket;
     SSH_ASKPASS = "${askpass}";
@@ -55,7 +50,7 @@ let
 in
 {
   options.sshAgent = {
-    enable = lib.mkEnableOption "launchd-managed ssh-agent on a fixed socket";
+    enable = lib.mkEnableOption "launchd-managed yubikey-agent on a fixed socket";
     socket = lib.mkOption {
       type = lib.types.str;
       default = "/Users/${config.hostSpec.username}/.ssh/ssh-agent.sock";
@@ -65,10 +60,14 @@ in
 
   config = lib.mkIf cfg.enable {
     launchd.user.agents.ssh-agent.serviceConfig = {
-      ProgramArguments = [ "${startAgent}" ];
-      EnvironmentVariables = agentEnv;
+      ProgramArguments = [
+        (lib.getExe pkgs.unstable.yubikey-agent)
+        "-l"
+        cfg.socket
+      ];
       RunAtLoad = true;
       KeepAlive = true;
+      StandardErrorPath = "/Users/${config.hostSpec.username}/Library/Logs/yubikey-agent.log";
     };
 
     launchd.user.agents.ssh-agent-env.serviceConfig = {

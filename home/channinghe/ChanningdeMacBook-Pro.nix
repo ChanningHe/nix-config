@@ -59,8 +59,8 @@
       {
         hostName = "Poecilia";
         systems = [ "x86_64-linux" ];
-        sshUser = "channinghe";
-        sshKey = "/Users/channinghe/.ssh/hl-intrl";
+        sshUser = "nix-ssh";
+        sshKey = "/Users/channinghe/.ssh/shoal-nix-builder";
         maxJobs = 4;
         speedFactor = 2;
         supportedFeatures = [
@@ -73,9 +73,8 @@
       {
         hostName = "Toxotidae";
         systems = [ "x86_64-linux" ];
-        sshUser = "channinghe";
-        sshKey = "/Users/channinghe/.ssh/hl-intrl";
-        protocol = "ssh-ng";
+        sshUser = "nix-ssh";
+        sshKey = "/Users/channinghe/.ssh/shoal-nix-builder";
         maxJobs = 8;
         speedFactor = 8;
         supportedFeatures = [
