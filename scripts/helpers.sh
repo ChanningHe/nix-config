@@ -106,9 +106,16 @@ function sops_add_shared_creation_rules() {
 function sops_add_host_creation_rules() {
 	local host="$2"
 
-	# Check if rule already exists (use grep for reliable matching)
-	if grep -q "secrets/${host}" "${SOPS_FILE}" 2>/dev/null; then
-		green "Host creation rule for ${host} already exists"
+	# Exact match: a host name may be the prefix of another
+	if grep -qF "secrets/${host}\.yaml" "${SOPS_FILE}" 2>/dev/null; then
+		local rule=".creation_rules[] | select(.path_regex == \"secrets/${host}\\.yaml\$\")"
+		if [[ -n $(yq "$rule.key_groups[].age[] | select(alias == \"$host\")" "${SOPS_FILE}") ]]; then
+			green "Host creation rule for ${host} already exists"
+			return
+		fi
+		green "Adding ${host} to its existing creation rule"
+		yq -i "($rule).key_groups[].age += [\"$host\"]" "$SOPS_FILE"
+		yq -i "($rule).key_groups[].age[-1] alias = \"$host\"" "$SOPS_FILE"
 		return
 	fi
 

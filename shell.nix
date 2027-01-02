@@ -20,6 +20,8 @@
     NIX_CONFIG = "extra-experimental-features = nix-command flakes";
     BOOTSTRAP_USER = "channinghe";
     BOOTSTRAP_SSH_PORT = "22";
+    # sops asks for identities on every decryption, so it uses whichever YubiKey is plugged in
+    SOPS_AGE_KEY_CMD = "age-plugin-yubikey --identity";
 
     nativeBuildInputs = builtins.attrValues {
       inherit (pkgs)
@@ -37,6 +39,7 @@
         jq # used by spawn.sh
         yq-go # yq for yaml, used by helpers.sh (sops_update_age_key, creation rules)
         age # for bootstrap script
+        age-plugin-yubikey
         ;
     };
 

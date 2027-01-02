@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# host-age-key — manage the age key a NixOS host decrypts nix-secrets with.
+# host-age-key — manage the age key a host decrypts nix-secrets with.
 #
 # The key lives in nix-secrets as keys/age_host_key in secrets/<Host>.yaml, and
 # on the host in /var/lib/sops-nix/key.txt. Commits and deploys stay manual.
+# NixOS hosts are reached over ssh; a Mac has to run this itself.
 
 # shellcheck disable=SC1091
 source "$(dirname "${BASH_SOURCE[0]}")/helpers.sh"
@@ -39,8 +40,7 @@ function has_stored_key() {
 # updatekeys alone keeps the data key, which the previous recipients could
 # still recover from git history.
 function reencrypt() {
-	local out
-	out=$(sops updatekeys -y "$1" 2>&1) || die "updatekeys failed for $1: $out"
+	sops updatekeys -y "$1" >/dev/null || die "updatekeys failed for $1"
 	sops rotate -i "$1"
 	grep -qxF "recipient: $pub" <(sed 's/^[ -]*//' "$1") || die "$1 is not encrypted to the new key"
 }
@@ -77,9 +77,17 @@ function load_stored_key() {
 		die "the key in $secret_file does not match .sops.yaml, rerun the command that was interrupted"
 }
 
-# Runs a script on the host with the stored key on stdin. Only a post-quantum
-# key exchange may carry it.
+# Runs a script as root on the host with the stored key on stdin. Only a
+# post-quantum key exchange may carry it.
 function on_host() {
+	if [ "$platform" = darwin ]; then
+		[ "$(scutil --get LocalHostName)" = "$host" ] || {
+			red "Run this on $host itself" >&2
+			return 1
+		}
+		printf '%s\n' "$stored" | sudo env PATH=/run/current-system/sw/bin:/usr/bin:/bin sh -c "$1"
+		return
+	fi
 	local rc=0
 	printf '%s\n' "$stored" | ssh -o ControlPath=none -o ConnectTimeout=10 \
 		-o KexAlgorithms=mlkem768x25519-sha256 "root@$host" "sh -c ${1@Q}" || rc=$?
@@ -89,8 +97,8 @@ function on_host() {
 
 function install_key() {
 	load_stored_key
-	# Without it the build still passes, but the host locks every password
-	[ "$(yq 'has("passwords")' "$secret_file")" = true ] ||
+	# Without it the build still passes, but NixOS locks every password
+	[ "$platform" = darwin ] || [ "$(yq 'has("passwords")' "$secret_file")" = true ] ||
 		die "$secret_file has no passwords/<user>, add it first: cd ../nix-secrets && sops $secret_file"
 	blue "Installing the key on $host (touch the YubiKey)"
 	local keys
@@ -111,7 +119,7 @@ function install_key() {
 	[ "$(head -n 1 <<<"$keys")" = "$pub" ] || die "$host reports a different key"
 	green "$host holds the key from nix-secrets"
 	[ "$(wc -l <<<"$keys")" -eq 1 ] || yellow "$host still holds older keys, run after the deploy: just host-age-key prune $host"
-	blue "Next: commit + push nix-secrets, just update-nix-secrets, deploy $host"
+	blue "Next: commit + push nix-secrets, just update-nix-secrets, $deploy"
 }
 
 function prune_keys() {
@@ -153,7 +161,16 @@ if [ $# -ne 2 ]; then
 	exit 1
 fi
 git_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-[[ $host =~ ^[A-Za-z0-9-]+$ ]] && [ -d "$git_root/hosts/nixos/$host" ] || die "no such NixOS host: $host"
+[[ $host =~ ^[A-Za-z0-9-]+$ ]] || die "invalid host name: $host"
+if [ -d "$git_root/hosts/nixos/$host" ]; then
+	platform=nixos
+	deploy="deploy $host"
+elif [ -d "$git_root/hosts/darwin/$host" ]; then
+	platform=darwin
+	deploy="just switch"
+else
+	die "no such host: $host"
+fi
 
 # sops matches the creation rules against paths relative to .sops.yaml
 cd "${nix_secrets_dir:?}"
@@ -166,7 +183,9 @@ case "$command" in
 new)
 	! has_stored_key || die "$secret_file already has a key; to replace it: just host-age-key rotate $host"
 	write_new_key
-	blue "Next: add passwords/<user> to $secret_file if it is new, then just host-age-key install $host"
+	[ "$platform" = darwin ] || [ "$(yq 'has("passwords")' "$secret_file")" = true ] ||
+		yellow "Add passwords/<user> first: cd ../nix-secrets && sops $secret_file"
+	blue "Next: just host-age-key install $host"
 	;;
 install) install_key ;;
 rotate)

@@ -25,11 +25,7 @@ in
     validateSopsFiles = false;
 
     age = {
-      keyFile =
-        if config.hostSpec.isDarwin then
-          "${config.hostSpec.home}/.config/sops/age/keys.txt"
-        else
-          "/var/lib/sops-nix/key.txt";
+      keyFile = "/var/lib/sops-nix/key.txt";
       # sops-nix defaults to the host's ed25519 SSH key
       sshKeyPaths = [ ];
     };
