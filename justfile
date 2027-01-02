@@ -123,10 +123,10 @@ check-sops:
 age-key:
     nix-shell -p age --run "age-keygen"
 
-# Update all keys in secrets/*.yaml files in nix-secrets to match the creation rules keys
+# Re-encrypt secrets/*.yaml in nix-secrets to the creation rules keys, with new data keys
 [group('sops')]
 rekey:
-    cd ../nix-secrets && for file in secrets/*.yaml; do sops updatekeys -y "$file"; done
+    cd ../nix-secrets && for file in secrets/*.yaml; do sops updatekeys -y "$file" && sops rotate -i "$file" || exit 1; done
     @echo "Rekey complete. Remember to commit and push nix-secrets."
 
 # Update an age key anchor or add a new one (FIELD: hosts | users)

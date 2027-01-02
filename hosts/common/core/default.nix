@@ -78,7 +78,6 @@ in
     nano
     sops
     age
-    ssh-to-age
     dnsutils
     tmux
   ];

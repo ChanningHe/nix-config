@@ -13,7 +13,7 @@ Flags and examples: `scripts/spawn.sh --help` (the authoritative list).
 | Step | Does |
 |------|------|
 | `scaffold` | Host config from the template (system host dir, home file, network entry), disk layout and hostId; `git add`s the new files. |
-| `secrets` | Generates the SSH host key, writes it to sops, registers the host for decryption. |
+| `secrets` | Writes what `secrets/<Host>.yaml` still lacks: the host age key (via [`host-age-key.sh`](../scripts/host-age-key.sh)), the SSH host key, the user's password. Existing entries are kept. |
 | `disk` | Over SSH, picks the most stable disk alias and the primary NIC MAC and back-fills them into the config. |
 | `install` | `nixos-anywhere`: disko + nixos-facter + install + reboot, using the **full** host config. |
 
@@ -36,7 +36,7 @@ The target is classified over SSH, and the plan follows from it:
 | `INSTALLED_OTHER` | installed as another host | asks before wiping |
 
 The plan is shown once, `terraform plan`/`apply` style, before anything runs.
-Run it inside `nix develop` (it needs sops, yq, ssh-to-age, …).
+Run it inside `nix develop` (it needs sops, yq, age, …).
 
 ## Why it is thin
 
@@ -84,7 +84,7 @@ like `terraform plan`/`apply`:
   target:  10.40.20.101   state = INSTALLER   ...
 Plan:
   [run]  scaffold — host config from template
-  [run]  secrets — ssh host key -> sops
+  [run]  secrets — host age key, ssh host key, user password -> sops
   [run]  disk — discover disk + NIC MAC, back-fill config
   [run]  install — nixos-anywhere ... (full config)  ⚠ WIPES DISK
 Proceed with this plan? [y/N]
@@ -92,7 +92,7 @@ Proceed with this plan? [y/N]
 
 If [`gum`](https://github.com/charmbracelet/gum) is on `PATH`, prompts use it;
 otherwise plain `read`. Run from inside `nix develop` (it needs sops, yq, jq,
-ssh-to-age, etc.).
+age, etc.).
 
 ## Example: a fresh QEMU host (Mola)
 
@@ -146,6 +146,9 @@ spawn is thin because the heavy lifting is declarative:
 
 ## Caveats / things to validate
 
+- **Post-quantum ssh only for install**: it copies the host's private keys, so it
+  stops if the target's sshd offers neither `mlkem768x25519` nor
+  `sntrup761x25519`. Boot such a target into the NixOS installer first.
 - **`facter.json` visibility**: it must be committed (or the tree dirty) for the
   flake build to see it. spawn `git add`s it after install.
 - **x86_64-linux builds from a Mac** go through the configured remote builders.

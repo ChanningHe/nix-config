@@ -30,16 +30,8 @@ in
           "${config.hostSpec.home}/.config/sops/age/keys.txt"
         else
           "/var/lib/sops-nix/key.txt";
-      # automatically import host SSH keys as age keys
-      # NOTE: Darwin and NixOS have different SSH key paths
-      sshKeyPaths =
-        if config.hostSpec.isDarwin then
-          [
-            # Darwin SSH keys are in a different location
-            # and might not exist yet during initial setup
-          ]
-        else
-          [ "/etc/ssh/ssh_host_ed25519_key" ];
+      # sops-nix defaults to the host's ed25519 SSH key
+      sshKeyPaths = [ ];
     };
     # secrets will be output to /run/secrets
     # e.g. /run/secrets/msmtp-password
@@ -48,7 +40,7 @@ in
   };
 
   # For home-manager a separate age key is used to decrypt secrets and must be placed onto the host. This is because
-  # the user doesn't have read permission for the ssh service private key. However, we can bootstrap the age key from
+  # the user doesn't have read permission for the host's age key. However, we can bootstrap the age key from
   # the secrets decrypted by the host key, which allows home-manager secrets to work without manually copying over
   # the age key.
   sops.secrets = lib.mkMerge [

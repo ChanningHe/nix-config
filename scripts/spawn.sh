@@ -9,7 +9,7 @@ set -euo pipefail
 #
 # Steps:
 #   scaffold  host config from template (disk.layout, network, hostId)
-#   secrets   generate SSH host key -> sops
+#   secrets   host age key, SSH host key, user password -> sops
 #   disk      discover the target disk + NIC MAC, back-fill the config
 #   install   nixos-anywhere: disko + nixos-facter + install + reboot
 #
@@ -27,7 +27,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/helpers.sh"
 # Dependency check
 ###############################################################################
 
-REQUIRED_TOOLS=(git nix ssh ssh-keygen ssh-to-age sops yq jq rsync nix-instantiate)
+REQUIRED_TOOLS=(git nix ssh ssh-keygen age-keygen sops yq jq rsync nix-instantiate)
 function check_dependencies() {
 	local missing=()
 	for cmd in "${REQUIRED_TOOLS[@]}"; do
@@ -51,7 +51,8 @@ command -v gum &>/dev/null && HAS_GUM=1
 host=""
 target_ip=""
 ssh_port=${BOOTSTRAP_SSH_PORT-22}
-target_user=${BOOTSTRAP_USER-channinghe}
+host_user=${BOOTSTRAP_USER-channinghe} # account on the installed system
+target_user=$host_user                 # login on the target, see -u
 disk_layout=""
 target_system="x86_64-linux"
 build_strategy="no-external" # no-external | no-remote | on-target
@@ -68,6 +69,9 @@ nix_secrets_dir=${NIX_SECRETS_DIR:-"${git_root}"/../nix-secrets}
 host_template="${git_root}/hosts/host-template.nix.placeholder"
 home_template="${git_root}/home/channinghe/home-template.nix.placeholder"
 network_nix="${nix_secrets_dir}/nix/network.nix"
+
+# Key exchanges that may carry the host's private keys to the target.
+PQ_KEX="mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com"
 
 # Detected state (filled by detect_*).
 REPO_SCAFFOLDED=0 REPO_SECRETS=0 REPO_FACTER=0 REPO_DISK_SET=0
@@ -242,6 +246,7 @@ no-external | no-remote | on-target) ;;
 	;;
 esac
 check_dependencies
+secret_file="${nix_secrets_dir}/secrets/${host}.yaml"
 
 # Private scratch root for key material, removed on any exit. Per-function
 # RETURN traps miss `exit` and set -e aborts, leaking decrypted host keys.
@@ -272,6 +277,7 @@ function confirm() {
 	if [ "$HAS_GUM" -eq 1 ]; then gum confirm "$1"; else yes_or_no "$1"; fi
 }
 
+declare -a tssh_opts=()
 # Run a read-only probe on the target, non-interactive. Tries the primary user
 # first (the installed system disables root SSH), then root (installer /
 # nixos-anywhere environments where root is the only account).
@@ -281,7 +287,7 @@ function confirm() {
 function tssh_as() {
 	local user=$1
 	shift
-	ssh -p "$ssh_port" -o ConnectTimeout=8 -o StrictHostKeyChecking=accept-new \
+	ssh "${tssh_opts[@]}" -p "$ssh_port" -o ConnectTimeout=8 -o StrictHostKeyChecking=accept-new \
 		-o UserKnownHostsFile=/dev/null -o BatchMode=yes "${user}@${target_ip}" "$@" 2>/dev/null
 }
 function tssh() { tssh_as "$target_user" "$@" || tssh_as root "$@"; }
@@ -331,17 +337,20 @@ function step_enabled() { [ "${PLAN[$1]:-0}" -eq 1 ]; }
 # State detection
 ###############################################################################
 
+# The entries the installed system needs to decrypt its secrets, keep its SSH
+# identity and let the user log in. Key names are plaintext in a sops file.
+function missing_secrets() {
+	local entry
+	for entry in '"keys"."age_host_key"' '"keys"."ssh_host_ed25519_key"' "\"passwords\".\"${host_user}\""; do
+		[ -f "$secret_file" ] && [ "$(yq ".${entry} != null" "$secret_file")" = true ] || echo "$entry"
+	done
+}
+
 function detect_repo_state() {
 	[ -f "${git_root}/hosts/nixos/${host}/default.nix" ] && REPO_SCAFFOLDED=1
 	[ -f "${git_root}/hosts/nixos/${host}/facter.json" ] && REPO_FACTER=1
 
-	# secrets: can sops decrypt this host's ssh host key?
-	local secret_file="${nix_secrets_dir}/secrets/${host}.yaml"
-	if [ -f "$secret_file" ] &&
-		sops --config "${nix_secrets_dir}/.sops.yaml" -d \
-			--extract '["keys"]["ssh_host_ed25519_key"]' "$secret_file" >/dev/null 2>&1; then
-		REPO_SECRETS=1
-	fi
+	[ -n "$(missing_secrets)" ] || REPO_SECRETS=1
 
 	# disk device(s) already pinned in the bootDiskLayout call? zfs-mirror also
 	# needs disk2, otherwise lib/boot-disk.nix silently falls back to /dev/vdb.
@@ -421,7 +430,7 @@ function print_state_and_plan() {
 	for s in scaffold secrets disk install; do
 		case "$s" in
 		scaffold) desc="host config from template" ;;
-		secrets) desc="ssh host key -> sops" ;;
+		secrets) desc="host age key, ssh host key, user password -> sops" ;;
 		disk) desc="discover disk + NIC MAC, back-fill config" ;;
 		install) desc="nixos-anywhere: disko + facter + install + reboot (full config)  ⚠ WIPES DISK" ;;
 		esac
@@ -511,83 +520,53 @@ function step_scaffold() {
 }
 
 ###############################################################################
-# Step: secrets  (ssh host key -> sops)
+# Step: secrets  (host age key, ssh host key, user password -> sops)
 ###############################################################################
 
 function step_secrets() {
-	if [ "$REPO_SECRETS" -eq 1 ]; then
-		yellow "secrets: ssh host key already in sops — skipping."
+	local missing
+	missing=$(missing_secrets)
+	if [ -z "$missing" ]; then
+		yellow "secrets: ${host} has everything in sops — skipping."
 		return 0
 	fi
-	local secret_file="${nix_secrets_dir}/secrets/${host}.yaml"
-	local config="${nix_secrets_dir}/.sops.yaml"
-	export SOPS_FILE="$config"
 
 	if [ "$dry_run" -eq 1 ]; then
-		yellow "[DRY-RUN] would generate ssh host key + write to ${secret_file}"
+		yellow "[DRY-RUN] would add to ${secret_file}: ${missing//$'\n'/, }"
 		return 0
 	fi
 
-	local tmp
-	tmp=$(mktemp -d -p "$spawn_tmp")
-
-	ssh-keygen -t ed25519 -f "${tmp}/key" -C "${target_user}@${host}" -N "" -q
-	local age_key
-	age_key=$(ssh-to-age -i "${tmp}/key.pub")
-	[[ $age_key == age1* ]] || {
-		red "Bad age key: $age_key"
-		exit 1
-	}
-	green "Host age key: ${age_key}"
-
-	sops_update_age_key "hosts" "$host" "$age_key"
-	sops_add_creation_rules "$target_user" "$host"
-
-	if [ ! -f "$secret_file" ]; then
-		mkdir -p "$(dirname "$secret_file")"
-		{
-			echo "keys:"
-			echo "  ssh_host_ed25519_key: |"
-			sed 's/^/    /' "${tmp}/key"
-			echo "  ssh_host_ed25519_key_pub: \"$(cat "${tmp}/key.pub")\""
-		} >"${tmp}/plain.yaml"
-		sops --config "$config" --input-type yaml --output-type yaml \
-			--filename-override "secrets/${host}.yaml" -e "${tmp}/plain.yaml" >"$secret_file"
-	else
-		sops --config "$config" --set '["keys"]["ssh_host_ed25519_key"] '"$(jq -Rs . <"${tmp}/key")" "$secret_file"
-		sops --config "$config" --set '["keys"]["ssh_host_ed25519_key_pub"] '"$(jq -Rs . <"${tmp}/key.pub")" "$secret_file"
+	# Creates the file, its creation rule and access to shared.yaml as needed.
+	if [[ $missing == *age_host_key* ]]; then
+		local out
+		out=$(NIX_SECRETS_DIR="$nix_secrets_dir" "${git_root}/scripts/host-age-key.sh" new "$host") || {
+			red "host-age-key new ${host} failed: ${out}"
+			exit 1
+		}
+		green "Wrote a new host age key to ${secret_file}"
 	fi
-	green "Wrote ssh host key to ${secret_file}"
 
-	# Copy user password from shared.yaml so the user can log in post-install.
-	local shared="${nix_secrets_dir}/secrets/shared.yaml"
-	if [ -f "$shared" ] && sops --config "$config" -d --extract '["passwords"]["'"$target_user"'"]' "$shared" >/dev/null 2>&1; then
+	if [[ $missing == *ssh_host_ed25519_key* ]]; then
+		local tmp
+		tmp=$(mktemp -d -p "$spawn_tmp")
+		ssh-keygen -t ed25519 -f "${tmp}/key" -C "${host_user}@${host}" -N "" -q
+		jq -Rs . <"${tmp}/key.pub" | sops set --value-stdin "$secret_file" '["keys"]["ssh_host_ed25519_key_pub"]'
+		jq -Rs . <"${tmp}/key" | sops set --value-stdin "$secret_file" '["keys"]["ssh_host_ed25519_key"]'
+		rm -f "${tmp}/key" "${tmp}/key.pub"
+		green "Wrote a new ssh host key to ${secret_file}"
+	fi
+
+	# The build passes without it, but the installed host locks every password.
+	if [[ $missing == *passwords* ]]; then
 		local pw
-		pw=$(sops --config "$config" -d --extract '["passwords"]["'"$target_user"'"]' "$shared" | jq -Rs .)
-		sops --config "$config" --set '["passwords"]["'"$target_user"'"] '"$pw" "$secret_file"
-		green "Copied passwords/${target_user} into secrets/${host}.yaml"
-	else
-		yellow "WARNING: passwords/${target_user} not in shared.yaml — set a password before install."
+		pw=$(sops -d --extract "[\"passwords\"][\"${host_user}\"]" "${nix_secrets_dir}/secrets/shared.yaml") || {
+			red "passwords/${host_user} is not in shared.yaml — add it to ${secret_file}, then re-run."
+			exit 1
+		}
+		printf '%s' "$pw" | jq -Rs . | sops set --value-stdin "$secret_file" "[\"passwords\"][\"${host_user}\"]"
+		green "Copied passwords/${host_user} into ${secret_file}"
 	fi
 
-	rm -f "${tmp}/key" "${tmp}/key.pub"
-
-	green "Rekeying secrets/*.yaml against updated .sops.yaml"
-	local sf_rel rekey_failed=0
-	shopt -s nullglob
-	for sf_rel in "${nix_secrets_dir}"/secrets/*.yaml; do
-		sf_rel="${sf_rel#"${nix_secrets_dir}"/}"
-		if ! (cd "$nix_secrets_dir" && sops --config "$config" updatekeys -y "$sf_rel"); then
-			red "sops updatekeys failed for ${sf_rel}"
-			rekey_failed=1
-		fi
-	done
-	shopt -u nullglob
-	[ "$rekey_failed" -eq 0 ] || {
-		red "Rekey failed — fix .sops.yaml / secrets before continuing."
-		exit 1
-	}
-	green "Rekey complete; shared.yaml now readable by ${host}."
 	yellow "NOTE: commit + push nix-secrets, then update the flake input (nix flake update nix-secrets)."
 	REPO_SECRETS=1
 }
@@ -811,6 +790,28 @@ function confirm_wipe() {
 	}
 }
 
+# The system is built from the locked nix-secrets, while the key comes from the
+# local checkout. A mismatch would install fine and then fail to decrypt.
+function check_locked_secrets() {
+	local pub locked f
+	pub=$(sops -d --extract '["keys"]["age_host_key"]' "$secret_file" | age-keygen -y)
+	locked=$(nix eval --raw "${git_root}#nixosConfigurations.${host}.config.sops.defaultSopsFile") || {
+		red "install: cannot find ${host}.yaml in the locked nix-secrets — push nix-secrets and run 'just update-nix-secrets'."
+		exit 1
+	}
+	for f in "$locked" "$(dirname "$locked")/shared.yaml"; do
+		grep -qF "recipient: ${pub}" "$f" || {
+			red "install: the locked $(basename "$f") is not encrypted to the key in ${secret_file}."
+			red "Finish any interrupted 'just host-age-key rotate ${host}', push nix-secrets, run 'just update-nix-secrets'."
+			exit 1
+		}
+	done
+	[ "$(yq ".\"passwords\".\"${host_user}\" != null" "$locked")" = true ] || {
+		red "install: the locked $(basename "$locked") has no passwords/${host_user} — push nix-secrets and run 'just update-nix-secrets'."
+		exit 1
+	}
+}
+
 function step_install() {
 	if [ "$TARGET_STATE" = "INSTALLED_THIS" ]; then
 		yellow "install: target already running ${host} — skipping."
@@ -824,17 +825,31 @@ function step_install() {
 		red "install: secrets not ready (run secrets step first)."
 		exit 1
 	}
+	check_locked_secrets
 	require_install_ssh_user
 	confirm_wipe
 
-	# Extract the sops ssh host key into a secure temp for --extra-files.
-	local tmp persist="etc/ssh"
+	# A reused connection would keep the key exchange it was opened with.
+	tssh_opts=(-o "KexAlgorithms=${PQ_KEX}" -o ControlPath=none)
+	tssh_as "$INSTALL_USER" true || {
+		red "install: sshd on ${target_ip} has no post-quantum key exchange, and the host keys are copied over ssh."
+		red "Boot the target into the NixOS installer and re-run with --from install."
+		exit 1
+	}
+
+	# Lay out the host's keys for --extra-files, which also applies these modes
+	# to the directories on the target.
+	local tmp
 	tmp=$(mktemp -d -p "$spawn_tmp")
-	install -d -m755 "${tmp}/${persist}"
-	local sf="${nix_secrets_dir}/secrets/${host}.yaml" sc="${nix_secrets_dir}/.sops.yaml"
-	sops --config "$sc" -d --extract '["keys"]["ssh_host_ed25519_key"]' "$sf" >"${tmp}/${persist}/ssh_host_ed25519_key"
-	sops --config "$sc" -d --extract '["keys"]["ssh_host_ed25519_key_pub"]' "$sf" >"${tmp}/${persist}/ssh_host_ed25519_key.pub"
-	chmod 600 "${tmp}/${persist}/ssh_host_ed25519_key"
+	install -d -m755 "${tmp}/etc/ssh" "${tmp}/var/lib"
+	install -d -m700 "${tmp}/var/lib/sops-nix"
+	(
+		umask 077
+		sops -d --extract '["keys"]["age_host_key"]' "$secret_file" >"${tmp}/var/lib/sops-nix/key.txt"
+		sops -d --extract '["keys"]["ssh_host_ed25519_key"]' "$secret_file" >"${tmp}/etc/ssh/ssh_host_ed25519_key"
+		sops -d --extract '["keys"]["ssh_host_ed25519_key_pub"]' "$secret_file" >"${tmp}/etc/ssh/ssh_host_ed25519_key.pub"
+	)
+	chmod 644 "${tmp}/etc/ssh/ssh_host_ed25519_key.pub"
 
 	# Installer target → skip kexec; anything else → let nixos-anywhere kexec.
 	local -a phases=()
@@ -860,6 +875,8 @@ function step_install() {
 		--generate-hardware-config nixos-facter "${git_root}/hosts/nixos/${host}/facter.json" \
 		--extra-files "$tmp" \
 		--ssh-port "$ssh_port" \
+		--ssh-option "KexAlgorithms=${PQ_KEX}" \
+		--ssh-option ControlPath=none \
 		"${build_args[@]}" \
 		"${phases[@]}" \
 		--target-host "${INSTALL_USER}@${target_ip}"

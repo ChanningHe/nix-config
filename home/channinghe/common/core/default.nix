@@ -65,7 +65,6 @@ in
     #brush # shell implemented in Rust
     sops
     age
-    ssh-to-age
     tree
     jq
     #ripgrep
