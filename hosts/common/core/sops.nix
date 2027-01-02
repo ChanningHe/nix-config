@@ -25,7 +25,11 @@ in
     validateSopsFiles = false;
 
     age = {
-      keyFile = lib.mkIf config.hostSpec.isDarwin "${config.hostSpec.home}/.config/sops/age/keys.txt";
+      keyFile =
+        if config.hostSpec.isDarwin then
+          "${config.hostSpec.home}/.config/sops/age/keys.txt"
+        else
+          "/var/lib/sops-nix/key.txt";
       # automatically import host SSH keys as age keys
       # NOTE: Darwin and NixOS have different SSH key paths
       sshKeyPaths =
