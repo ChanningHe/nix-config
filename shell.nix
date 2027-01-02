@@ -46,8 +46,9 @@
     # realized on the first `git commit`. `--profile` registers the whole
     # pre-commit env (pre-commit itself + hook tools) as a GC root, so a
     # `nix-collect-garbage` doesn't force a re-download on the next commit.
+    # The shell may be entered from another repo, whose hooks are not ours.
     shellHook = ''
-      if [ -d .git ]; then
+      if [ -d .git ] && cmp -s shell.nix ${./shell.nix}; then
         cat > .git/hooks/pre-commit <<'HOOK'
       #!/bin/sh
       set -e
