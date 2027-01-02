@@ -143,6 +143,11 @@ sops-add-creation-rules USER HOST:
     source {{ HELPERS_PATH }}
     sops_add_creation_rules "{{ USER }}" "{{ HOST }}"
 
+# Manage the age key a host decrypts nix-secrets with (COMMAND: new | install | rotate | prune)
+[group('sops')]
+host-age-key COMMAND HOST:
+    scripts/host-age-key.sh {{ COMMAND }} {{ HOST }}
+
 # Build an installer iso (SYSTEM: x86_64-linux | aarch64-linux) and symlink it as latest.iso for qemu
 [group('iso')]
 iso SYSTEM="x86_64-linux":

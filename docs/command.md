@@ -52,6 +52,12 @@ sudo darwin-rebuild switch --flake .#$HOSTNAME
 ```
 
 
+## Host age keys
+
+NixOS hosts decrypt `nix-secrets` with their own age key. Inside `nix develop`,
+`just host-age-key <command> <Host>` creates, installs and rotates it; run
+`scripts/host-age-key.sh` without arguments for the order of steps.
+
 ## Unpushed nix-secrets
 
 Builds take `nix-secrets` from GitHub (`flake.nix`), so local edits in
