@@ -1,4 +1,9 @@
-{ inputs, lib, ... }:
+{
+  inputs,
+  lib,
+  pkgs,
+  ...
+}:
 let
   inherit (inputs) aurora;
 in
@@ -23,6 +28,7 @@ in
       # ========== Optional Configs ==========
       #
       "hosts/common/optional/desktop"
+      "hosts/common/optional/system/numtide-cache.nix"
     ])
   ];
 
@@ -59,6 +65,13 @@ in
   # Roaming laptop: core turns both off in favour of static systemd-networkd
   networking.networkmanager.enable = lib.mkForce true;
   services.resolved.enable = lib.mkForce true;
+
+  # LocalSend needs its port open to be discovered and to receive files
+  programs.localsend.enable = true;
+
+  # DDC/CI brightness for external monitors (noctalia drives ddcutil)
+  hardware.i2c.enable = true;
+  environment.systemPackages = [ pkgs.ddcutil ];
 
   # https://wiki.nixos.org/wiki/FAQ/When_do_I_update_stateVersion
   system.stateVersion = "26.05";

@@ -13,6 +13,53 @@
   checks,
   ...
 }:
+let
+  # age-plugin-yubikey needs pcscd, a system service that a host not running this config yet
+  # lacks. Without one, the wrapper starts a private pcscd as the user: logind grants the local
+  # session access to the key's USB device. It exits after a minute without clients.
+  # pcscd hardcodes its IPC directory and does chdir("/"); this build uses its working directory.
+  userPcscd = pkgs.pcsclite.overrideAttrs (old: {
+    mesonFlags = old.mesonFlags ++ [ "-Dipcdir=." ];
+    postPatch = (old.postPatch or "") + ''
+      substituteInPlace src/pcscdaemon.c --replace-fail 'chdir("/")' 'chdir(".")'
+    '';
+  });
+  agePluginYubikey = pkgs.writeShellApplication {
+    name = "age-plugin-yubikey";
+    runtimeInputs = with pkgs; [
+      coreutils
+      util-linux
+    ];
+    text = ''
+      if [ ! -S /run/pcscd/pcscd.comm ]; then
+        dir=''${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/nix-config-pcscd
+        mkdir -p "$dir"
+        export PCSCLITE_CSOCK_NAME=$dir/pcscd.comm
+
+        # pcscd inherits the lock, so it is free exactly when no pcscd runs
+        exec 9>"$dir/lock"
+        if flock -n 9; then
+          rm -f "$PCSCLITE_CSOCK_NAME"
+          (
+            cd "$dir"
+            PCSCLITE_HP_DROPDIR=${pkgs.ccid}/pcsc/drivers exec setsid \
+              ${pkgs.lib.getBin userPcscd}/bin/pcscd --foreground --auto-exit \
+              --config ${pkgs.emptyFile} </dev/null >pcscd.log 2>&1
+          ) &
+        fi
+        exec 9>&-
+
+        for _ in {1..50}; do
+          [ ! -S "$PCSCLITE_CSOCK_NAME" ] || break
+          sleep 0.1
+        done
+        [ -S "$PCSCLITE_CSOCK_NAME" ] || echo "pcscd did not start, see $dir/pcscd.log" >&2
+      fi
+
+      exec ${pkgs.lib.getExe pkgs.age-plugin-yubikey} "$@"
+    '';
+  };
+in
 {
   # mkShellNoCC: nothing here compiles, and mkShell's stdenv drags in
   # clang/llvm/apple-sdk (~1.1 GiB on darwin) for no reason.
@@ -39,8 +86,10 @@
         jq # used by spawn.sh
         yq-go # yq for yaml, used by helpers.sh (sops_update_age_key, creation rules)
         age # for bootstrap script
-        age-plugin-yubikey
+        ripgrep # used by helpers.sh and check-sops.sh
         ;
+      age-plugin-yubikey =
+        if pkgs.stdenv.hostPlatform.isLinux then agePluginYubikey else pkgs.age-plugin-yubikey;
     };
 
     # Thin pre-commit hook. Delegates the actual run to the `.#pre-commit`
